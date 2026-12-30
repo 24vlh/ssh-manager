@@ -4,8 +4,10 @@ RUN dnf -y -q install --setopt=install_weak_deps=False wine-core.x86_64 wine-com
 ENV HOME=/root WINEDEBUG=-all DISPLAY=:9 WINEDLLOVERRIDES=winemenubuilder.exe=d XDG_RUNTIME_DIR=/root
 RUN dnf -y -q install --setopt=install_weak_deps=False liberation-mono-fonts python3-fonttools && dnf clean all
 COPY fonts.py /fonts.py
-RUN mkdir -p /usr/share/fonts/windows && python3 -I /fonts.py /usr/share/fonts/windows
+# Linux notices a new folder of fonts only by the second of its change. Without -f Wine never hears of these when the folder came in the same second as the fonts before it.
+RUN mkdir -p /usr/share/fonts/windows && python3 -I /fonts.py /usr/share/fonts/windows && fc-cache -f
 COPY --chmod=755 run.sh life.sh /
 # The first start of Wine takes a minute, so it is part of the image. WPF draws without a graphics card.
 RUN (Xvfb :9 -screen 0 1600x1000x24 -nolisten tcp >/dev/null 2>&1 &) ; sleep 1; WINEDLLOVERRIDES="mscoree,mshtml=;winemenubuilder.exe=d" wineboot -i >/dev/null 2>&1; \
-    wine reg add 'HKCU\Software\Microsoft\Avalon.Graphics' /v DisableHWAcceleration /t REG_DWORD /d 1 /f; wineserver -w; rm -f /tmp/.X9-lock
+    wine reg add 'HKCU\Software\Microsoft\Avalon.Graphics' /v DisableHWAcceleration /t REG_DWORD /d 1 /f; wineserver -w; rm -f /tmp/.X9-lock; \
+    for font in "Segoe UI" Consolas; do grep -aqF "\"$font (TrueType)\"" /root/.wine/system.reg || { echo "Wine does not know the font $font."; exit 1; }; done
