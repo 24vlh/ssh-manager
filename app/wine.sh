@@ -23,14 +23,30 @@ to=(); mode=("$@"); many=$((parts * 4))
 case "${1:-}" in widths) mode=(widths); many=$((parts * 8));; pictures) mkdir -p "$2"; to=(-v "$(realpath "$2"):/out"); mode=(drawn /out);;
   review) mkdir -p "$2"; to=(-v "$(realpath "$2"):/out"); mode=(review /out); many=${MANY:-120};; esac
 one() { podman run --rm --network none --cap-drop all --security-opt no-new-privileges --memory 3g --memory-swap 3g --pids-limit 1000 -e ONLY_SCREENS="${ONLY_SCREENS:-}" -v "$out/app:/app:ro" "${to[@]}" $image /run.sh "$@" 8>&-; }
+# Seldom Wine itself runs at address 0, and the cause is open. Such a part runs once more from its beginning, and what the first try said stays in the output. A second fall, and every other fault, counts.
+fell() { grep -aqE 'page fault on execute access to 0+ ' "$1"; }
+# Only when no check had found a fault before the fall, because the second try could hide it. Every fault begins with a word in capitals, such as CUT, WIDTH or FAILED. The two words that are left out here are none.
+found() { grep -aE '^[A-Z]{2,} ' "$1" | grep -avqE '^(REACHED|WANTED) '; }
+# What the computer is like, because a fall can depend on it.
+like() { echo "$(grep -m 1 'model name' /proc/cpuinfo | cut -d: -f2-), $(nproc) processors, $(grep -m 1 '^flags' /proc/cpuinfo | grep -ow 'avx[0-9a-z_]*' | tr '\n' ' ')"; }
+part() {
+  local said="$out/results/$1.txt"
+  one "${mode[@]}" "$1/$many" > "$said" 2>&1; local code=$?
+  if [ $code != 0 ] && fell "$said" && ! found "$said"; then
+    { sed 's/^/FELL    /' "$said"; echo "FELL    part $1 with $code. Wine fell over, and no check had found a fault. The part runs once more."; } > "$out/results/$1.fell"
+    one "${mode[@]}" "$1/$many" > "$said" 2>&1; code=$?
+  fi
+  echo "exit $code" >> "$said"
+}
 # A few checks by name need no share.
 case "${1:-widths}" in widths|pictures|review) ;; *) many=1;; esac
-running=0; share=${SHARE:-1/1}
+like; running=0; share=${SHARE:-1/1}
 [ "$share" = 1/1 ] || [ $# -gt 0 ] || { echo "The checks prove together that nothing was left out, so they stay on one computer." >&2; exit 1; }
 for part in $(seq "${share%/*}" "${share#*/}" $many); do
-  ( one "${mode[@]}" "$part/$many" > "$out/results/$part.txt" 2>&1; echo "exit $?" >> "$out/results/$part.txt" ) &
+  part "$part" &
   (( ++running >= parts )) && { wait -n; ((running--)); }
 done; wait
+cat "$out"/results/*.fell 2>/dev/null
 cat "$out"/results/*.txt | grep -av "^0 screens\|^All 0 checks\|^exit 0\|^REACHED\|^WANTED\|^$"
 bad=$(grep -aL "^exit 0" "$out"/results/*.txt | wc -l)
 # Every check together uses everything that the window can ask and order. What none of them reached has no button, or nobody has tried it.
@@ -40,4 +56,5 @@ if [ $# = 0 ]; then
   [ "$(names WANTED | wc -l)" -gt 50 ] || never="The list of what the window can do is missing."
   if [ -n "$never" ]; then sed 's/^/NO WAY  /' <<< "$never"; ((bad++)); else echo "Each of the $(names WANTED | wc -l) questions and orders of the window was used."; fi
 fi
+again=$(ls "$out"/results/*.fell 2>/dev/null | wc -l); [ "$again" = 0 ] || echo "$again parts ran twice, because Wine fell over"
 echo "$many parts, $bad with a fault"; exit $((bad > 0))

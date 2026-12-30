@@ -163,6 +163,34 @@ public sealed class LockTests : MeanwhileTest
         Assert.True(await desk.Open(Typed()));
     }
 
+    /// <summary>Somebody changes something and leaves at once, while an earlier job still has the turn. Both count at the next start.</summary>
+    [Fact]
+    public async Task A_choice_right_before_the_end_counts_at_the_next_start()
+    {
+        var desk = await Opened("Home");
+        await desk.Settled;
+        Assert.NotEqual(5, desk.Now.Pc.LockAfter);
+        using ManualResetEventSlim begun = new(), goesOn = new();
+        Pc.WhenLookedAt = () =>
+        {
+            Pc.WhenLookedAt = null;
+            begun.Set();
+            goesOn.Wait(Soon);
+        };
+        var earlier = desk.Change(desk.Now.Pc with { Windows = true });
+        Assert.True(await Task.Run(() => begun.Wait(Soon), TestContext.Current.CancellationToken));
+        var last = desk.Change(desk.Now.Pc with { Windows = true, LockAfter = 5 });
+        desk.Leave("a hint");
+        var end = desk.DisposeAsync().AsTask();
+        Assert.False(last.IsCompleted || end.IsCompleted, "The earlier job did not have the turn, so this proves nothing.");
+        goesOn.Set();
+        await Task.WhenAll(earlier, last, end).WaitAsync(Soon);
+        var next = Start();
+        Assert.Equal((true, 5), (next.Now.Pc.Windows, next.Now.Pc.LockAfter));
+        Assert.True(await next.Open(Typed()));
+        Assert.Contains("a hint", next.Now.Left);
+    }
+
     private void LocksAtTheNextLook(RealDesk desk) => Pc.WhenLookedAt = () =>
     {
         if (!desk.Now.IsOpen && desk.Vault is null) return;

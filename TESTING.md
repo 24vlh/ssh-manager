@@ -18,6 +18,8 @@ No test uses a real key, server or account. Each one makes its own, and what run
 
 `app/wine.sh` needs Podman. The window runs with Wine in a container without a network and without rights, and nothing appears on your desktop. The first time it builds an image of about 4 GB. Wine draws the window, moves the focus and hears the keyboard, so a flow that fails there fails in Windows too. It says nothing about how Windows reads a panel out, about which window is in front, about the fonts of Windows, about the sign beside the clock, or about a locked PC.
 
+Seldom Wine itself runs at address 0. No check had failed then, and the cause is open. `app/wine.sh` knows this text, runs such a part once more from its beginning and says so, with everything that the first try wrote. It does this only when no check had found a fault before the fall. That, a second fall and everything else counts as a fault at once.
+
 ## On GitHub
 
 `.github/workflows/complete.yml` runs everything of this page that needs no Windows, each part on a computer of its own, and two builds that have to be the same. It starts after a push to a branch such as `test/1.0.0`, or by hand.
@@ -33,5 +35,6 @@ The complete test before a release adds what no other place can show: real serve
 ## What no test shows yet
 
 - The list above, until that test has run.
+- Why Wine sometimes runs at address 0.
 - A person who works with a screen reader.
 - A window that moves between two real monitors.

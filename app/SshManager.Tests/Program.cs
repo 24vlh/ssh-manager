@@ -22,6 +22,21 @@ internal static class Program
     {
         // The delivered program with everything real around it.
         if (arguments is ["real", var around, var servers, .. var jobs]) return new RealJobs(around, servers).Do(jobs);
+        // A person chooses something and ends the program in the same moment.
+        if (arguments is ["leaves", var kept])
+        {
+            Invented.Ground();
+            return AppStart.Run(MainWindow.Options with { DataFolder = kept, LanguageCode = "en", ShowError = Unexpected }, [], app =>
+            {
+                var window = new MainWindow(app, Reached.By(new Invented(Invented.Usual)));
+                window.ContentRendered += (_, _) =>
+                {
+                    (app.Look, app.LanguageCode) = (Appearance.Dark, "ro");
+                    Application.Current.Shutdown();
+                };
+                return window;
+            });
+        }
         var place = Directory.CreateTempSubdirectory();
         try
         {
@@ -405,6 +420,21 @@ internal static class Program
 
     private static (string, Action)[] Jobs(Func<Desk, TimeSpan, MainWindow> make) =>
     [
+        ("A choice right before the end of the program is on the drive", () =>
+        {
+            var folder = Directory.CreateTempSubdirectory();
+            try
+            {
+                using var other = System.Diagnostics.Process.Start(Environment.ProcessPath!, ["leaves", folder.FullName]);
+                if (!other.WaitForExit(TimeSpan.FromSeconds(60))) { other.Kill(); Check(false, "The program did not end within a minute."); }
+                Equal(0, other.ExitCode, "The program ended badly");
+                string file = Path.Combine(folder.FullName, "settings.json");
+                Check(File.Exists(file), "No setting was written.");
+                using var there = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+                Equal(("Dark", "ro"), (there.RootElement.GetProperty("look").GetString(), there.RootElement.GetProperty("language").GetString()), "The last choice is lost");
+            }
+            finally { folder.Delete(true); }
+        }),
         ("A pasted line leads to a new server, and the next time one press is enough", () =>
         {
             using var window = new TestWindow(make(Invented.Usual, default));

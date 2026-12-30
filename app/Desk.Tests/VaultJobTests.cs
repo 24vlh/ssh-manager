@@ -247,6 +247,8 @@ public sealed class VaultJobTests : DeskTest
         await desk.MakeKey("Home", KeyKind.Usual, null);
         await desk.BackUp(Stick, true);
         Assert.Equal([first], desk.Now.Vault!.Others);
+        // What ssh and Git get after a change writes the settings too, a moment later. Every file is read below, also one that is only half in its place, so nothing may still be writing.
+        await desk.Settled;
         string Noted() => string.Concat(Directory.GetFiles(Folder, "*", SearchOption.AllDirectories).Where(path => !path.EndsWith(".sshvault", StringComparison.Ordinal)).Select(File.ReadAllText));
         Assert.Contains(Path.GetFileName(first), Noted(), StringComparison.Ordinal);
         Assert.Contains("Borrowed", Noted(), StringComparison.Ordinal);
