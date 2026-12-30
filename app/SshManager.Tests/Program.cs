@@ -83,7 +83,8 @@ internal static class Program
                 return Screens().Widths(piece is [var own] ? own : "1/1");
             });
             // The screens in Romanian open without a press, so they prove no way.
-            int failed = Run(arguments, before: null, [.. Jobs(Window), .. VaultChecks.Jobs(Window), .. KeyScreens.Jobs(Window), .. FileScreens.Jobs(Window), .. Spoken.Jobs(all, () => new(started, new Invented(Invented.Usual)))]);
+            int failed = Run(arguments, before: null, [.. Jobs(Window), .. VaultChecks.Jobs(Window), .. KeyScreens.Jobs(Window), .. FileScreens.Jobs(Window), .. Spoken.Jobs(all, () => new(started, new Invented(Invented.Usual))),
+                .. Spoken.Menus(all.Where(one => Review.Menus.Contains(one.Name)), () => new(started, new Invented(Invented.Usual)))]);
             return failed + Reached.Report(arguments);
         }
         finally { place.Delete(true); }

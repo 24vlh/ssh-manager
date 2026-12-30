@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using Jsy.Desktop;
 using Jsy.Desktop.Testing;
 using static Jsy.Desktop.Testing.Checks;
@@ -44,6 +45,47 @@ internal static partial class Spoken
         }
         finally { Lang.Use("en"); }
     })));
+
+    /// <summary>
+    /// A menu may go on below its window, because it is a window of its own. So in a narrow window at the lower edge of the screen every entry still has to lie on the screen, or come there when the menu scrolls.
+    /// </summary>
+    public static IEnumerable<(string, Action)> Menus(IEnumerable<(string Name, Action<Screen> Open)> screens, Func<MainWindow> make) => screens.SelectMany(one => Lang.Known.Select(language => ($"every entry can be reached, {language}: {one.Name}", (Action)(() =>
+    {
+        Lang.Use(language);
+        try
+        {
+            using var window = new TestWindow(make());
+            var (own, room) = (window.Window, SystemParameters.WorkArea);
+            (own.Width, own.Height) = (own.MinWidth, Math.Min(700, room.Height));
+            (own.Left, own.Top) = (room.Left, room.Bottom - own.Height);
+            window.Render();
+            one.Open(window.Steps);
+            window.Render();
+            MenuItem[] Entries() => [.. PresentationSource.CurrentSources.OfType<HwndSource>().Where(source => source.RootVisual is not System.Windows.Window).SelectMany(source => Parts<MenuItem>(source.RootVisual)).Where(item => item.IsVisible)];
+            Check(Entries().Length > 1, "No menu is open.");
+            var toPixels = PresentationSource.FromVisual(own)!.CompositionTarget!.TransformToDevice;
+            var (from, to) = (toPixels.Transform(room.TopLeft), toPixels.Transform(room.BottomRight));
+            List<string> away = [];
+            foreach (var entry in Entries())
+            {
+                entry.BringIntoView();
+                window.Render();
+                Point begins = entry.PointToScreen(default), ends = entry.PointToScreen(new(entry.ActualWidth, entry.ActualHeight));
+                bool isOn = begins.X >= from.X && begins.Y >= from.Y && ends.X <= to.X && ends.Y <= to.Y;
+                // What a menu that scrolls hides lies on the screen by its numbers too. So the place itself is asked what is there.
+                var root = (UIElement)PresentationSource.FromVisual(entry)!.RootVisual;
+                bool isSeen = root.InputHitTest(root.PointFromScreen(new((begins.X + ends.X) / 2, (begins.Y + ends.Y) / 2))) is DependencyObject found && Above(found).Contains(entry);
+                if (!isOn || !isSeen && entry.IsEnabled) away.Add($"{entry.Header} at {begins} to {ends}, the screen ends at {to}");
+            }
+            Equal("", string.Join("\n        ", away), "Nobody reaches these entries");
+        }
+        finally { Lang.Use("en"); }
+    }))));
+
+    private static IEnumerable<DependencyObject> Above(DependencyObject part)
+    {
+        for (DependencyObject? at = part; at is not null; at = at is System.Windows.Media.Visual ? System.Windows.Media.VisualTreeHelper.GetParent(at) : LogicalTreeHelper.GetParent(at)) yield return at;
+    }
 
     public static bool IsEnglish(string text) => !Theirs.Contains(text) && (Known.Value.Whole.Contains(text) || English.IsMatch(text) || Known.Value.WithGaps.Any(one => one.IsMatch(text)));
 
