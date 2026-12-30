@@ -1,0 +1,31 @@
+name: Something does not work
+description: The app says something wrong, does the wrong thing or stops
+body:
+  - type: markdown
+    attributes:
+      value: Never send a private key, a password, a recovery code or a vault. A weakness in the security has its own way, **Report a weakness privately**.
+  - type: input
+    id: version
+    attributes:
+      label: Version of SSH Manager and of Windows, and what you used with it
+      description: The last part of Settings names the app. Add the server, the Git site or the Linux if one is involved.
+      placeholder: 1.0.0-rc.1, Windows 11 25H2, Git 2.52, Debian 13 in WSL
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do, what happened, and what did you expect?
+      description: Copy the message of the app if there is one. Leave out names and addresses of servers, logins and private folders, also in pictures.
+    validations:
+      required: true
+  - type: dropdown
+    id: keys
+    attributes:
+      label: Can you still open your vault and use your keys?
+      options:
+        - "Yes"
+        - "No"
+        - I have not tried
+    validations:
+      required: true

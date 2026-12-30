@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>sshm</AssemblyName>
+    <RootNamespace>SshManager.CommandLine</RootNamespace>
+    <!-- A command that is over in a moment. Errors carry codes, so the texts of the runtime are not needed. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <!-- .NET would load code that the environment names, before the first line of the program. -->
+    <StartupHookSupport>false</StartupHookSupport>
+    <NoWarn>$(NoWarn);CA1303</NoWarn>
+    <!-- It is delivered in App and uses the .NET that lies there for the window. An installed one comes second. -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <AppHostDotNetSearch>AppRelative;Global</AppHostDotNetSearch>
+    <AppHostRelativeDotNet>runtime</AppHostRelativeDotNet>
+    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/SshManager.Core.csproj" />
+  </ItemGroup>
+</Project>

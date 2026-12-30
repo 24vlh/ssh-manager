@@ -1,0 +1,467 @@
+using System.Diagnostics;
+
+namespace SshManager.Window.Tests;
+
+/// <summary>Where the keys work on this PC: ssh, Git and Linux, on and off again.</summary>
+public sealed class PcJobTests : DeskTest
+{
+    private string OwnConfig => Path.Combine(Pc.SshFolder, "config");
+    private string Ours => Path.Combine(Pc.SshFolder, "jsy-ssh-manager");
+    private string? Git(string name) => Pc.Run(Pc.Git!, Folder, "config", "--global", "--get", name) is { Code: 0 } said ? said.Said.TrimEnd('\n') : null;
+
+    private async Task<RealDesk> Opened(params string[] keys)
+    {
+        var desk = Start();
+        await desk.Create(desk.FreePath("My keys"), Typed());
+        foreach (string key in keys) await desk.MakeKey(key, KeyKind.Usual, null);
+        return desk;
+    }
+
+    [Fact]
+    public async Task What_was_turned_on_goes_off_again_without_a_trace()
+    {
+        byte[] own = "# mine\r\nHost old\r\n  User me\r\n"u8.ToArray();
+        await File.WriteAllBytesAsync(OwnConfig, own);
+        Pc.Run(Pc.Git!, Folder, "config", "--global", "user.name", "Mira North");
+        Pc.Run(Pc.Git!, Folder, "config", "--global", "core.sshCommand", "my-own-ssh");
+        byte[] git = await File.ReadAllBytesAsync(Path.Combine(Pc.Home, ".gitconfig"));
+        var desk = await Opened("Home");
+        await desk.Change(desk.Now.Pc with { Windows = true, Git = true, SignsWith = "Home", StartsWithWindows = true });
+        Assert.StartsWith("Include jsy-ssh-manager/config", await File.ReadAllTextAsync(OwnConfig), StringComparison.Ordinal);
+        Assert.Equal(("true", "ssh"), (Git("commit.gpgSign"), Git("gpg.format")));
+        Assert.True(Pc.Starts);
+        // Without a key for signatures Git signs nothing, and the rest stays on.
+        await desk.Change(desk.Now.Pc with { SignsWith = "" });
+        Assert.Null(Git("commit.gpgSign"));
+        Assert.Contains("ssh", Git("core.sshCommand"), StringComparison.Ordinal);
+        Assert.NotEqual("my-own-ssh", Git("core.sshCommand"));
+        await desk.Change(desk.Now.Pc with { Windows = false, Git = false, StartsWithWindows = false });
+        Assert.Equal(own, await File.ReadAllBytesAsync(OwnConfig));
+        Assert.Equal(git, await File.ReadAllBytesAsync(Path.Combine(Pc.Home, ".gitconfig")));
+        Assert.False(Directory.Exists(Ours));
+        Assert.False(Pc.Starts);
+        Assert.Empty(desk.Now.WorksIn);
+    }
+
+    [Fact]
+    public async Task A_folder_that_was_moved_is_told_to_Windows_at_the_next_start()
+    {
+        var desk = await Opened();
+        await desk.Change(desk.Now.Pc with { StartsWithWindows = true });
+        await desk.DisposeAsync();
+        Pc.StartWithWindows(false);
+        desk = Start();
+        await desk.Settled;
+        Assert.True(Pc.Starts);
+        await desk.Change(desk.Now.Pc with { StartsWithWindows = false });
+        await desk.DisposeAsync();
+        await Start().Settled;
+        Assert.False(Pc.Starts);
+    }
+
+    [Fact]
+    public async Task Without_Git_nothing_is_changed_and_the_reason_is_said()
+    {
+        var desk = await Opened("Home");
+        Pc.Git = null;
+        Assert.Contains("Git isn't installed", await Refused(() => desk.Change(desk.Now.Pc with { Windows = true, Git = true })), StringComparison.Ordinal);
+        Assert.Equal((false, false), (desk.Now.Pc.Windows, desk.Now.Pc.Git));
+        Assert.False(File.Exists(OwnConfig));
+        await desk.Change(desk.Now.Pc with { Windows = true });
+        Assert.Equal((true, false), (desk.Now.Pc.Windows, desk.Now.Pc.HasGit));
+    }
+
+    [Fact]
+    public async Task A_configuration_that_cannot_be_written_is_said_and_tried_again()
+    {
+        var desk = await Opened("Home");
+        await desk.Change(desk.Now.Pc with { Windows = true });
+        // Somebody's own file in a form that ssh can't read either.
+        byte[] strange = System.Text.Encoding.Unicode.GetBytes("Host x\n");
+        await File.WriteAllBytesAsync(OwnConfig, strange);
+        await desk.MakeKey("Work", KeyKind.Usual, null);
+        await desk.Settled;
+        Assert.Contains("can't be read", desk.Now.Trouble, StringComparison.Ordinal);
+        Assert.Equal(strange, await File.ReadAllBytesAsync(OwnConfig));
+        await File.WriteAllTextAsync(OwnConfig, "");
+        await desk.Change(desk.Now.Pc);
+        Assert.Equal("", desk.Now.Trouble);
+        Assert.StartsWith("Include", await File.ReadAllTextAsync(OwnConfig), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task After_a_restart_a_program_can_ask_before_anybody_opened_the_vault()
+    {
+        var server = Serve("mira");
+        var desk = await Opened("Home");
+        server.Let(desk.PublicLine("Home"));
+        await desk.Change(desk.Now.Pc with { Windows = true });
+        using (var visit = desk.Visit($"mira@127.0.0.1:{server.Port}")) await visit.Trust(((FirstTime)await visit.Go(default)).Key, default);
+        await desk.Settled;
+        string before = await File.ReadAllTextAsync(Path.Combine(Ours, "agent"));
+        await desk.DisposeAsync();
+        Assert.NotEqual(0, Pc.Run(Pc.Ssh!, Folder, "127.0.0.1", "echo", "HERE").Code);
+        desk = Start();
+        await desk.Settled;
+        Assert.NotEqual(before, await File.ReadAllTextAsync(Path.Combine(Ours, "agent")));
+        Person.WhenLocked = async () => Assert.True(await desk.Open(Typed()));
+        Pc.Client = Pc.Client with { Program = "ssh · Windows Terminal" };
+        Assert.Equal((0, "HERE\n"), Pc.Run(Pc.Ssh!, Folder, "127.0.0.1", "echo", "HERE"));
+        Assert.Equal(["locked: ssh in Windows Terminal, 127.0.0.1, Home"], Person.Asked);
+        // Nobody sits there while Windows is locked, so nobody can be asked and nothing is given.
+        Pc.IsLocked = true;
+        Assert.NotEqual(0, Pc.Run(Pc.Ssh!, Folder, "127.0.0.1", "echo", "HERE").Code);
+        Assert.Single(Person.Asked);
+    }
+
+    [Fact]
+    public async Task A_no_counts_for_a_while_and_can_be_taken_back()
+    {
+        var server = Serve("mira");
+        var desk = await Opened("Home");
+        server.Let(desk.PublicLine("Home"));
+        desk.Change(desk.Now.Keys[0] with { AsksEachTime = true });
+        await desk.Change(desk.Now.Pc with { Windows = true });
+        using (var visit = desk.Visit($"mira@127.0.0.1:{server.Port}")) await visit.Trust(((FirstTime)await visit.Go(default)).Key, default);
+        await desk.Settled;
+        (int Code, string Said) Ssh() => Pc.Run(Pc.Ssh!, Folder, "127.0.0.1", "echo", "HERE");
+        Assert.NotEqual(0, Ssh().Code);
+        Assert.Equal("use: Git, 127.0.0.1, Home, EachTime, True", Assert.Single(Person.Asked));
+        Assert.Equal("", desk.Now.Silenced);
+        Assert.NotEqual(0, Ssh().Code);
+        Assert.Single(Person.Asked);
+        Assert.Equal("Git", desk.Now.Silenced);
+        desk.AskAgain();
+        Assert.Equal("", desk.Now.Silenced);
+        Person.MayUse = Allowed.Once;
+        Assert.Equal((0, "HERE\n"), Ssh());
+        Assert.Equal((0, "HERE\n"), Ssh());
+        Assert.Equal(3, Person.Asked.Count);
+        Person.MayUse = Allowed.UntilLocked;
+        Ssh();
+        Ssh();
+        Assert.Equal(4, Person.Asked.Count);
+        Assert.Equal(2, desk.Uses.Count(use => use.Refused.Length > 0));
+    }
+
+    [Fact]
+    public async Task In_a_folder_Git_is_somebody_else()
+    {
+        var site = Serve("git", "Hi there, mira! You are in.");
+        Pc.Run("/usr/bin/git", site.Home, "init", "-q", "--bare", "-b", "main", "shop.git");
+        var desk = await Opened("Private", "Client");
+        await desk.Change(desk.Now.Pc with { Windows = true, Git = true, SignsWith = "Private" });
+        File.SetUnixFileMode(Path.Combine(Ours, "ssh-link.exe"), UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.UserWrite);
+        Pc.Run(Pc.Git!, Folder, "config", "--global", "user.name", "Mira North");
+        Pc.Run(Pc.Git!, Folder, "config", "--global", "user.email", "mira@example.com");
+        site.Let(desk.PublicLine("Private"), desk.PublicLine("Client"));
+        using (var visit = desk.Visit($"ssh://git@127.0.0.1:{site.Port}/shop.git"))
+        {
+            // The person says which of the two keys the site gets to see. It has no terminal, and it says whose key it is.
+            Assert.Empty(Assert.IsType<NoKeyFits>(await visit.Trust(((FirstTime)await visit.Go(default)).Key, default)).Shown);
+            var there = Assert.IsType<Arrived>(await visit.TryKey("Private", default)).Place;
+            Assert.Equal((true, "mira"), (there.IsGit, there.Who));
+        }
+        Assert.Empty(Pc.Terminals);
+        string client = Path.Combine(Folder, "code", "client"), other = Path.Combine(Folder, "code", "own");
+        desk.Use(desk.Sites.First(known => known.Address == "127.0.0.1"), "Private", "mira");
+        var place = Assert.Single(desk.Now.Places);
+        Assert.Contains("email", Refused(() => desk.Change(place with { Folders = [new(client, "Mira at Client", "no address", "Client")] })), StringComparison.Ordinal);
+        desk.Change(place with { Folders = [new(client, "Mira at Client", "mira@client.example", "Client")] });
+        await desk.Settled;
+        Assert.Equal("", desk.Now.Trouble);
+        Assert.Single(desk.Now.Places);
+        Assert.Equal([$"127.0.0.1 in {client}"], desk.Now.Keys.First(key => key.Name == "Client").Opens);
+        Assert.All(desk.Now.Keys, key => Assert.True(key.Signs));
+
+        Person.MaySign = Allowed.UntilLocked;
+        string KeyOf(string name) => desk.Now.Keys.First(key => key.Name == name).Fingerprint;
+        foreach (var (folder, name, key) in new[] { (client, "Mira at Client <mira@client.example>", "Client"), (other, "Mira North <mira@example.com>", "Private") })
+        {
+            int before = site.Log.Length;
+            Directory.CreateDirectory(folder);
+            var cloned = Pc.Run(Pc.Git!, folder, "clone", "-q", "git@127.0.0.1:shop.git", folder == client ? "." : "shop");
+            Assert.True(cloned.Code == 0, cloned.Said);
+            string at = folder == client ? folder : Path.Combine(folder, "shop");
+            var committed = Pc.Run(Pc.Git!, at, "commit", "-q", "--allow-empty", "-m", "one");
+            Assert.True(committed.Code == 0, committed.Said);
+            string log = Pc.Run(Pc.Git!, at, "log", "-1", "--format=%an <%ae> %GF %G?").Said;
+            Assert.Equal($"{name} {KeyOf(key)} G\n", log);
+            var used = site.Log[before..].Split('\n').Where(line => line.Contains("Accepted publickey", StringComparison.Ordinal)).ToArray();
+            Assert.NotEmpty(used);
+            Assert.All(used, line => Assert.Contains(KeyOf(key), line, StringComparison.Ordinal));
+        }
+
+        // The account of the folder goes, comes back, and goes with its site.
+        var with = desk.Now.Places[0];
+        desk.Change(with with { Folders = [] });
+        await desk.Settled;
+        Assert.Equal("mira@example.com", Pc.Run(Pc.Git!, client, "config", "user.email").Said.Trim());
+        desk.Change(with);
+        await desk.Settled;
+        Assert.Equal("mira@client.example", Pc.Run(Pc.Git!, client, "config", "user.email").Said.Trim());
+        var back = desk.Remove(desk.Now.Places[0].Id);
+        await desk.Settled;
+        Assert.Empty(desk.Now.Places);
+        Assert.Equal("mira@example.com", Pc.Run(Pc.Git!, client, "config", "user.email").Said.Trim());
+        back();
+        await desk.Settled;
+        Assert.Equal(client, Assert.Single(desk.Now.Places[0].Folders).Folder);
+        Assert.Equal("mira@client.example", Pc.Run(Pc.Git!, client, "config", "user.email").Said.Trim());
+    }
+
+    /// <summary>Nobody applies or withdraws a name by hand. The real ssh says what it would do with it.</summary>
+    [Fact]
+    public async Task The_name_of_a_server_and_its_public_file_come_and_go_with_it()
+    {
+        var desk = await Opened("Home");
+        await desk.Change(desk.Now.Pc with { Windows = true });
+        string[] Of(string name) => Pc.Run(Pc.Ssh!, Folder, "-G", name).Said.Split('\n');
+        string[] Files() => [.. Directory.GetFiles(Path.Combine(Pc.SshFolder, "jsy-ssh-manager"), "*.pub").Select(File.ReadAllText)];
+        Assert.DoesNotContain(Of("github.com"), line => line.StartsWith("identityagent", StringComparison.OrdinalIgnoreCase));
+        desk.Use(desk.Sites.First(site => site.Address == "github.com"), "Home", "mira");
+        await desk.Settled;
+        Assert.Contains(Of("github.com"), line => line.StartsWith("identityagent", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("identitiesonly yes", Of("github.com"));
+        string named = Assert.Single(Of("github.com"), line => line.StartsWith("identityfile ", StringComparison.Ordinal));
+        // The file that ssh needs to find the key in the app lies there, and it is the public half.
+        Assert.EndsWith(".pub", named, StringComparison.Ordinal);
+        Assert.Equal(desk.PublicLine("Home").Split(' ')[1], Assert.Single(Files()).Split(' ')[1].Trim());
+
+        var back = desk.Remove(desk.Now.Places[0].Id);
+        await desk.Settled;
+        Assert.DoesNotContain(Of("github.com"), line => line.StartsWith("identityagent", StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(Files());
+        back();
+        await desk.Settled;
+        Assert.Contains("identitiesonly yes", Of("github.com"));
+        Assert.Single(Files());
+    }
+
+    /// <summary>The real Git makes the commit and says itself who signed it.</summary>
+    [Fact]
+    public async Task A_trial_shows_how_Git_signs_and_a_folder_decides_for_itself()
+    {
+        var desk = await Opened("Private", "Client");
+        string client = Path.Combine(Folder, "code", "client"), other = Path.Combine(Folder, "code", "own");
+        foreach (string folder in new[] { client, other }) Directory.CreateDirectory(folder);
+        Assert.Contains("Switch it on", await Refused(() => desk.TrySigning("", default)), StringComparison.Ordinal);
+        await desk.Change(desk.Now.Pc with { Windows = true, Git = true });
+        File.SetUnixFileMode(Path.Combine(Ours, "ssh-link.exe"), UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.UserWrite);
+        Assert.Contains("Choose a key", await Refused(() => desk.TrySigning("", default)), StringComparison.Ordinal);
+        desk.Use(desk.Sites.First(site => site.Address == "github.com"), "Private", "mira");
+        var place = Assert.Single(desk.Now.Places);
+
+        // Only the folder signs.
+        desk.Change(place with { Folders = [new(client, "Mira at Client", "mira@client.example", "Client") { Signs = true }] });
+        Assert.True(Assert.Single(desk.Now.Places).Folders[0].Signs);
+        Assert.Equal(["Client"], desk.Now.Keys.Where(key => key.Signs).Select(key => key.Name));
+        // A person who says no gets no signature, and nothing counts as proved.
+        Assert.Contains("Git couldn't do it", await Refused(() => desk.TrySigning(client, default)), StringComparison.Ordinal);
+        desk.AskAgain();
+        Person.MaySign = Allowed.UntilLocked;
+        Assert.Equal(new("Mira at Client", "mira@client.example", "Client"), await desk.TrySigning(client, default));
+        Assert.Empty(Directory.GetFileSystemEntries(client));
+        Assert.Contains("no account of its own", await Refused(() => desk.TrySigning(other, default)), StringComparison.Ordinal);
+        Pc.Run(Pc.Git!, Folder, "config", "--global", "user.name", "Mira North");
+        // Not every Git makes up an email address from the name of the PC, so this commit brings one.
+        Assert.Equal("N", Signature(other, "-c", "user.email=mira@example.com"));
+
+        // Everything signs except the folder.
+        await desk.Change(desk.Now.Pc with { SignsWith = "Private" });
+        Assert.Contains("your email address", await Refused(() => desk.TrySigning("", default)), StringComparison.Ordinal);
+        Pc.Run(Pc.Git!, Folder, "config", "--global", "user.email", "mira@example.com");
+        Assert.Equal("Private", (await desk.TrySigning("", default)).Key);
+        desk.Change(desk.Now.Places[0] with { Folders = [new(client, "Mira at Client", "mira@client.example", "Client") { Signs = false }] });
+        Assert.Equal(["Private"], desk.Now.Keys.Where(key => key.Signs).Select(key => key.Name));
+        Assert.Contains("without a signature", await Refused(() => desk.TrySigning(client, default)), StringComparison.Ordinal);
+        Assert.Equal(("N", "G"), (Signature(client), Signature(other)));
+        // Without a word of its own it follows the rest.
+        desk.Change(desk.Now.Places[0] with { Folders = [new(client, "Mira at Client", "mira@client.example", "Client")] });
+        Assert.Equal("Client", (await desk.TrySigning(client, default)).Key);
+
+        // A setting of the person can stand in the way, and only the trial shows it.
+        Pc.Run(Pc.Git!, Folder, "config", "--global", "commit.gpgSign", "false");
+        Assert.Contains("without a signature", await Refused(() => desk.TrySigning("", default)), StringComparison.Ordinal);
+        Directory.Delete(client, true);
+        Assert.Contains("isn't there", await Refused(() => desk.TrySigning(client, default)), StringComparison.Ordinal);
+        Assert.Empty(Directory.GetDirectories(Path.GetTempPath(), "ssh-manager-trial-*"));
+
+        // The choice is written down for this PC, and the next start knows it.
+        desk.Change(desk.Now.Places[0] with { Folders = [new(client, "Mira at Client", "mira@client.example", "Client") { Signs = false }] });
+        await desk.DisposeAsync();
+        var next = Start();
+        using (var typed = Typed()) Assert.True(await next.Open(typed));
+        Assert.False(Assert.Single(next.Now.Places).Folders[0].Signs);
+
+        string Signature(string folder, params string[] more)
+        {
+            string at = Path.Combine(folder, "shop" + Guid.NewGuid().ToString("N"));
+            Pc.Run(Pc.Git!, at, "init", "-q");
+            var made = Pc.Run(Pc.Git!, at, [.. more, "commit", "-q", "--allow-empty", "-m", "one"]);
+            Assert.True(made.Code == 0, made.Said);
+            return Pc.Run(Pc.Git!, at, "log", "-1", "--format=%G?").Said.Trim();
+        }
+    }
+
+    [Fact]
+    public async Task What_the_switches_write_is_said_before_anybody_presses_one()
+    {
+        HaveLinux("Ubuntu");
+        var desk = await Opened("Private");
+        var all = desk.WhatChanges;
+        Assert.Equal(["Git", "Linux", "Windows"], all.Select(one => one.For).Distinct().Order());
+        await desk.Change(desk.Now.Pc with { Windows = true, Git = true, SignsWith = "Private" });
+        // Every setting of Git that is there now was named before.
+        string git = all.Single(one => one.For == "Git").Words;
+        foreach (string line in File.ReadAllLines(Path.Combine(Pc.Home, ".gitconfig")).Where(line => line.StartsWith('\t')))
+            Assert.Contains(line.Split('=')[0].Trim(), git, StringComparison.OrdinalIgnoreCase);
+        var there = all.Where(one => one.For == "Windows").ToArray();
+        Assert.Contains(File.ReadAllLines(there[0].File)[0], there[0].Words, StringComparison.Ordinal);
+        Assert.True(Directory.Exists(there[1].File));
+    }
+
+    [Fact]
+    public async Task Git_uses_the_keys_while_the_terminals_do_not()
+    {
+        var site = Serve("git", "Hi there, mira! You are in.");
+        Pc.Run("/usr/bin/git", site.Home, "init", "-q", "--bare", "-b", "main", "shop.git");
+        var desk = await Opened("Home");
+        site.Let(desk.PublicLine("Home"));
+        await desk.Change(desk.Now.Pc with { Git = true });
+        using (var visit = desk.Visit($"ssh://git@127.0.0.1:{site.Port}/shop.git")) await visit.Trust(((FirstTime)await visit.Go(default)).Key, default);
+        await desk.Settled;
+        Assert.False(File.Exists(OwnConfig));
+        var cloned = Pc.Run(Pc.Git!, Path.Combine(Folder, "w"), "clone", "-q", "git@127.0.0.1:shop.git");
+        Assert.True(cloned.Code == 0, cloned.Said);
+        // The usual ssh knows nothing of the site.
+        Assert.NotEqual(0, Pc.Run(Pc.Ssh!, Folder, "-o", "BatchMode=yes", "git@127.0.0.1").Code);
+    }
+
+    // ---- Linux
+
+    [Fact]
+    public async Task A_Linux_gets_the_servers_follows_the_vault_and_is_left_as_it_was()
+    {
+        HaveLinux("Ubuntu");
+        var desk = await Opened("Home");
+        Assert.Equal([new LinuxNow("Ubuntu", false)], desk.Now.Pc.Linux);
+        Assert.Empty(Pc.Ran);
+        await desk.Change(desk.Now.Pc with { Linux = [new("Ubuntu", true)] });
+        Assert.Equal(["Ubuntu"], desk.Now.WorksIn);
+        string config = Path.Combine(LinuxHome, ".ssh", "jsy-ssh-manager", "config");
+        Assert.True(File.Exists(config));
+        // A change that a Linux doesn't need to know starts nothing there.
+        int before = Pc.Ran.Count;
+        desk.Change(desk.Now.Keys[0] with { AsksEachTime = false });
+        await desk.Settled;
+        Assert.Equal(before, Pc.Ran.Count);
+        await desk.DisposeAsync();
+        desk = Start();
+        await desk.Settled;
+        Assert.True(await desk.Open(Typed()));
+        await desk.Settled;
+        Assert.Equal(before, Pc.Ran.Count);
+        await desk.Change(desk.Now.Pc with { Linux = [new("Ubuntu", false)] });
+        Assert.False(File.Exists(config));
+        Assert.Empty(desk.Now.WorksIn);
+    }
+
+    /// <summary>A real ssh-agent stands for the one of Windows. Both speak the same language.</summary>
+    [Fact]
+    public async Task Only_keys_of_the_vault_go_out_of_the_agent_of_Windows()
+    {
+        var desk = await Opened("Private", "Client");
+        Assert.Equal(WindowsAgentNow.Empty, await desk.LookIntoWindowsAgent());
+        Assert.Equal(WindowsAgentNow.Empty, await desk.TakeOutOfWindowsAgent(["Private"]));
+
+        string address = Path.Combine(Folder, "windows.sock"), files = Directory.CreateDirectory(Path.Combine(Folder, "old")).FullName;
+        using var agent = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ssh-agent", ["-D", "-a", address]) { RedirectStandardOutput = true })!;
+        try
+        {
+            for (int i = 0; i < 100 && !File.Exists(address); i++) await Task.Delay(50, TestContext.Current.CancellationToken);
+            void Give(string path, byte[]? content = null)
+            {
+                if (content is not null) File.WriteAllBytes(path, content);
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                var (code, said) = Pc.Run("env", files, "SSH_AUTH_SOCK=" + address, "ssh-add", path);
+                Assert.True(code == 0, said);
+            }
+            foreach (var key in desk.Now.Keys)
+                Give(Path.Combine(files, (await desk.WriteFiles(key, new(files, Name: key.Name), null, Typed()))!.Value[0]));
+            using PrivateKey strange = PrivateKey.NewEd25519(), half = PrivateKey.NewEd25519();
+            using (var file = KeyFile.Write(strange, "old laptop", null)) Give(Path.Combine(files, "strange"), file.Bytes.ToArray());
+            using (var file = KeyFile.Write(half, "half", null)) Give(Path.Combine(files, "half"), file.Bytes.ToArray());
+            // The vault knows only the public half of this one, so nothing could bring the key back.
+            string name = Path.Combine(files, "Half.pub");
+            await File.WriteAllTextAsync(name, half.Public.Line("Half"), TestContext.Current.CancellationToken);
+            await desk.TakeIn([.. (await desk.Look([name])).Select(thing => thing.Id)], new Dictionary<string, Secret>());
+            Assert.True(desk.Now.Keys.Single(key => key.Name == "Half").IsPublicOnly);
+
+            Pc.AgentOfWindows = address;
+            var holds = await desk.LookIntoWindowsAgent();
+            Assert.Equal(["Client", "Private"], holds.Ours.Order(StringComparer.Ordinal));
+            Assert.Equal(["half", "old laptop"], holds.Others.Order(StringComparer.Ordinal));
+            // One wrong name, and nothing goes.
+            Assert.Contains("only the public half", await Refused(() => desk.TakeOutOfWindowsAgent(["Private", "Half"])), StringComparison.Ordinal);
+            Assert.Equal(2, (await desk.LookIntoWindowsAgent()).Ours.Length);
+
+            holds = await desk.TakeOutOfWindowsAgent(["Private"]);
+            Assert.Equal(["Client"], holds.Ours);
+            Assert.Equal(2, holds.Others.Length);
+            Assert.Equal(["Client", "Half", "Private"], desk.Now.Keys.Select(key => key.Name).Order(StringComparer.Ordinal));
+            Assert.True(await desk.Try(desk.Now.Keys.Single(key => key.Name == "Private"), null));
+
+            // While the vault is locked nobody learns here which of them it has.
+            desk.Lock();
+            holds = await desk.LookIntoWindowsAgent();
+            Assert.Equal((0, 3), (holds.Ours.Length, holds.Others.Length));
+        }
+        finally
+        {
+            agent.Kill();
+            await agent.WaitForExitAsync(CancellationToken.None);
+        }
+        // It hangs or is gone in the middle: no false word, and the vault is as it was.
+        Assert.True(await desk.Open(Typed()));
+        string silent = Path.Combine(Folder, "silent.sock");
+        using var door = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+        door.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(silent));
+        door.Listen();
+        Pc.AgentOfWindows = silent;
+        Assert.Contains("doesn't answer", await Refused(() => desk.TakeOutOfWindowsAgent(["Client"])), StringComparison.Ordinal);
+        Assert.Equal(3, desk.Now.Keys.Length);
+    }
+
+    [Fact]
+    public async Task Running_as_administrator_is_said_with_and_without_a_vault()
+    {
+        Pc.IsRaised = true;
+        Assert.True(Start().Now.IsRaised);
+        var desk = await Opened("Home");
+        Assert.True(desk.Now.IsRaised);
+        desk.Lock();
+        Assert.True(desk.Now.IsRaised);
+    }
+
+    [Theory]
+    [InlineData(false, true, LinuxNeeds.Systemd)]
+    [InlineData(true, false, LinuxNeeds.Ssh)]
+    public async Task A_Linux_that_lacks_something_says_what_and_is_looked_at_again(bool hasSystemd, bool hasSsh, LinuxNeeds needs)
+    {
+        HaveLinux("Debian", hasSystemd, hasSsh);
+        var desk = await Opened("Home");
+        await desk.Change(desk.Now.Pc with { Windows = true, Linux = [new("Debian", true)] });
+        var there = Assert.Single(desk.Now.Pc.Linux);
+        Assert.Equal((false, needs, true), (there.IsOn, there.Needs, desk.Now.Pc.Windows));
+        Assert.NotEqual("", there.WhyNot);
+        int before = Pc.Ran.Count;
+        await desk.Change(desk.Now.Pc with { LockAfter = 60 });
+        Assert.Equal(before, Pc.Ran.Count);
+        await desk.LookAt("Debian");
+        Assert.Equal(needs, desk.Now.Pc.Linux[0].Needs);
+        HaveLinux("Debian");
+        await desk.LookAt("Debian");
+        Assert.Equal(new LinuxNow("Debian", false), desk.Now.Pc.Linux[0]);
+    }
+}

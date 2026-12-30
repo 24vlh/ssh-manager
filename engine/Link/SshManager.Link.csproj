@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- For the .NET Framework that is a part of Windows. It starts at each login from Linux: 8 KB that were ready after 89 ms, against 17 MB and 127 ms with its own .NET 10. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>ssh-link</AssemblyName>
+    <AssemblyTitle>SSH Manager link</AssemblyTitle>
+    <RootNamespace>SshManager.Link</RootNamespace>
+    <TargetFramework>net48</TargetFramework>
+    <RuntimeIdentifiers></RuntimeIdentifiers>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- One file for every processor. -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <DebugType>none</DebugType>
+    <!-- One file, without a configuration beside it. -->
+    <AppConfig></AppConfig>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <GenerateBindingRedirectsOutputType>false</GenerateBindingRedirectsOutputType>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <NoWarn>$(NoWarn);CA1416;CA1304;CA2007;CA1835</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="[1.0.3]" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

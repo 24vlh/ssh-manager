@@ -1,0 +1,253 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+
+namespace SshManager.Window.Tests;
+
+/// <summary>
+/// The delivered program, used from outside as a person or a screen reader does: by the names of its buttons and fields. It has the real engine, the real settings of this account and
+/// real programs around it, so this runs only in a test VM.
+/// </summary>
+internal sealed class RealProgram : IDisposable
+{
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+    private readonly string exe, pictures;
+    private readonly Action<string> say;
+    private int number;
+
+    public RealProgram(string exe, string pictures, Action<string> say) => (this.exe, this.pictures, this.say) = (exe, Directory.CreateDirectory(pictures).FullName, say);
+
+    /// <summary>Start it and wait for its window. The first one ends right away, because it starts the guarded one.</summary>
+    /// <returns>The milliseconds until the window was there.</returns>
+    public long Start(params string[] words)
+    {
+        var watch = Stopwatch.StartNew();
+        using (Process.Start(new ProcessStartInfo(exe, words) { WorkingDirectory = Path.GetDirectoryName(exe)! })) { }
+        // Windows looks through a program that it has never seen before, and that takes half a minute. How long is long enough decides whoever reads the time.
+        var alone = Stopwatch.StartNew();
+        Until(() =>
+        {
+            if (Running.Length > 0) alone.Restart();
+            return MainOne() is not null || alone.Elapsed > TimeSpan.FromSeconds(5);
+        }, "The window didn't come.", TimeSpan.FromSeconds(90));
+        long time = watch.ElapsedMilliseconds;
+        if (MainOne() is null) throw new InvalidOperationException("The program ended before its window was there.");
+        say($"started after {time} ms, memory {Memory()}");
+        return time;
+    }
+
+    public static string Memory() => string.Join(" + ", Running.Select(one => $"{one.WorkingSet64 / 1048576} MB"));
+
+    /// <summary>The window of the program itself, not one of its questions.</summary>
+    private static AutomationElement? MainOne() => Windows().FirstOrDefault(window => Safe(() => window.Current.Name, "") == "SSH Manager");
+
+    /// <summary>All windows of the program: its own, its questions, its open lists and the dialogs of Windows that it shows.</summary>
+    private static AutomationElement[] Windows()
+    {
+        var ids = Running.Select(one => one.Id).ToHashSet();
+        return Safe(() => AutomationElement.RootElement.FindAll(TreeScope.Children, System.Windows.Automation.Condition.TrueCondition).Cast<AutomationElement>().Where(window => ids.Contains(Safe(() => window.Current.ProcessId, 0))).ToArray(), []);
+    }
+
+    public static bool IsShown => MainOne() is not null;
+
+    /// <summary>The cross in the corner of the window.</summary>
+    public static void Close() => ((WindowPattern)MainOne()!.GetCurrentPattern(WindowPattern.Pattern)).Close();
+
+    public static Process[] Running => Process.GetProcessesByName("SSH Manager");
+
+    private static T Safe<T>(Func<T> read, T other)
+    {
+        try { return read(); }
+        catch (Exception error) when (error is ElementNotAvailableException or COMException or InvalidOperationException or TimeoutException) { return other; }
+    }
+
+    public static void Until(Func<bool> done, string otherwise, TimeSpan? patience = null) => Until(done, () => otherwise, patience);
+
+    private static void Until(Func<bool> done, Func<string> otherwise, TimeSpan? patience = null)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!done())
+        {
+            if (watch.Elapsed > (patience ?? Patience)) throw new TimeoutException(otherwise());
+            Thread.Sleep(80);
+        }
+    }
+
+    private sealed record Part(AutomationElement Element, string Name, ControlType Type, bool IsOn, bool IsHidden);
+
+    /// <summary>Everything in all windows, read in one go. Numbers and their units stand together with a space that doesn't part them, and here it is an ordinary one.</summary>
+    private static IEnumerable<Part> Parts()
+    {
+        var once = new CacheRequest { TreeFilter = Automation.RawViewCondition };
+        foreach (var what in new[] { AutomationElement.NameProperty, AutomationElement.ControlTypeProperty, AutomationElement.IsEnabledProperty, AutomationElement.IsOffscreenProperty }) once.Add(what);
+        using (once.Activate())
+            return [.. Windows().SelectMany(window => Safe(() => window.FindAll(TreeScope.Subtree, System.Windows.Automation.Condition.TrueCondition).Cast<AutomationElement>().Select(one => new Part(one, one.Cached.Name.Replace('\u00a0', ' '), one.Cached.ControlType, one.Cached.IsEnabled, one.Cached.IsOffscreen)).ToArray(), []))];
+    }
+
+    private static AutomationElement Wait(Func<Part, bool> fits, string what)
+    {
+        AutomationElement? found = null;
+        var watch = Stopwatch.StartNew();
+        Until(() =>
+        {
+            var there = Parts().Where(part => part.IsOn && fits(part)).ToArray();
+            // What a person would have to scroll to counts only when nothing else has this name.
+            return (found = there.FirstOrDefault(part => !part.IsHidden)?.Element ?? (watch.Elapsed.TotalSeconds > 3 ? there.FirstOrDefault()?.Element : null)) is not null;
+        }, () => $"There is no {what}. The windows say: {Text()}");
+        return found!;
+    }
+
+    private static object? Way(AutomationElement element, AutomationPattern pattern) => Safe(() => element.TryGetCurrentPattern(pattern, out object way) ? way : null, null);
+
+    /// <summary>Press a button, a line, a menu entry or a page by its name.</summary>
+    public void Press(string name)
+    {
+        var part = Wait(one => (one.Name == name || one.Name.StartsWith(name + " · ", StringComparison.Ordinal)) && (one.Type == ControlType.Button || one.Type == ControlType.Hyperlink || one.Type == ControlType.MenuItem || one.Type == ControlType.TabItem || one.Type == ControlType.SplitButton), $"button “{name}” that can be pressed");
+        if (Way(part, InvokePattern.Pattern) is InvokePattern press) press.Invoke();
+        else if (Way(part, SelectionItemPattern.Pattern) is SelectionItemPattern select) select.Select();
+        else if (Way(part, ExpandCollapsePattern.Pattern) is ExpandCollapsePattern open) open.Expand();
+        else throw new InvalidOperationException($"Nobody can press “{name}”.");
+        say("pressed: " + name);
+        Thread.Sleep(200);
+    }
+
+    /// <summary>Press a button of a question. The page behind it can have one with the same name.</summary>
+    public void PressInQuestion(string name)
+    {
+        var main = MainOne();
+        var question = Windows().First(window => main is null || !window.Equals(main));
+        ((InvokePattern)question.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.NameProperty, name), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button))).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+        say("pressed in the question: " + name);
+        Thread.Sleep(200);
+    }
+
+    public void Type(string field, string words)
+    {
+        var box = Wait(one => one.Name == field && one.Type == ControlType.Edit, $"field “{field}”");
+        ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).SetValue(words);
+        say("typed into: " + field);
+        Thread.Sleep(100);
+    }
+
+    public void Tick(string name, bool isOn)
+    {
+        var toggle = (TogglePattern)Wait(one => one.Name == name && (one.Type == ControlType.CheckBox || one.Type == ControlType.Button) && Way(one.Element, TogglePattern.Pattern) is not null, $"box “{name}”").GetCurrentPattern(TogglePattern.Pattern);
+        if (toggle.Current.ToggleState == ToggleState.On != isOn) toggle.Toggle();
+        say($"{(isOn ? "ticked" : "unticked")}: {name}");
+        Thread.Sleep(150);
+    }
+
+    public void Pick(string name)
+    {
+        ((SelectionItemPattern)Wait(one => one.Name == name && one.Type == ControlType.RadioButton, $"choice “{name}”").GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+        say("picked: " + name);
+        Thread.Sleep(150);
+    }
+
+    /// <summary>Open a list and take one line of it with Enter, as somebody does with the keyboard.</summary>
+    public void Choose(string list, string item)
+    {
+        ToFront();
+        ((ExpandCollapsePattern)Wait(one => one.Name == list && one.Type == ControlType.ComboBox, $"list “{list}”").GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
+        Wait(one => one.Name == item && one.Type == ControlType.ListItem, $"line “{item}” in the list “{list}”").SetFocus();
+        Thread.Sleep(200);
+        Key(0x0D);
+        say("chose: " + item);
+        Thread.Sleep(200);
+    }
+
+    /// <summary>What a list shows as chosen.</summary>
+    public static string Chosen(string list) => ((ValuePattern)Wait(one => one.Name == list && one.Type == ControlType.ComboBox, $"list “{list}”").GetCurrentPattern(ValuePattern.Pattern)).Current.Value;
+
+    public static bool IsTicked(string name) => ((TogglePattern)Wait(one => one.Name == name && Way(one.Element, TogglePattern.Pattern) is not null, $"box “{name}”").GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState == ToggleState.On;
+
+    /// <summary>The dialog of Windows for a file.</summary>
+    public void File(string path)
+    {
+        Type("File name:", path);
+        Press("Open");
+    }
+
+    /// <summary>All words that can be read in the windows now.</summary>
+    public static string Text() => string.Join(" | ", Parts().Where(part => !part.IsHidden && part.Name.Length > 0).Select(part => part.Name).Distinct());
+    /// <summary>The same with what lies outside of the part in view.</summary>
+    public static string[] Names() => [.. Parts().Select(part => part.Name).Where(name => name.Length > 0)];
+
+    /// <summary>Wait until one of these can be read.</summary>
+    public void Reads(params string[] words) => Until(() => words.Any(Says), () => $"Nobody says “{string.Join("” or “", words)}”. The windows say: {Text()}");
+    public static bool Says(string words) => Names().Any(name => name.Contains(words, StringComparison.Ordinal));
+
+    /// <summary>Close the open panel.</summary>
+    public void Escape()
+    {
+        ToFront();
+        Key(0x1B);
+        say("pressed: Escape");
+        Thread.Sleep(300);
+    }
+
+    public static void ToFront()
+    {
+        if (MainOne() is not { } window) return;
+        // Windows gives the front only to a program that got a key press just now.
+        Key(0x12);
+        SetForegroundWindow(Safe(() => window.Current.NativeWindowHandle, 0));
+        Thread.Sleep(300);
+    }
+
+    private static void Key(byte key)
+    {
+        keybd_event(key, 0, 0, 0);
+        keybd_event(key, 0, 2, 0);
+    }
+
+    /// <summary>What the screen shows, for whoever reads the results.</summary>
+    public void Picture(string name)
+    {
+        int width = GetSystemMetrics(0), height = GetSystemMetrics(1);
+        nint screen = GetDC(0), copy = CreateCompatibleDC(screen), bitmap = CreateCompatibleBitmap(screen, width, height), old = SelectObject(copy, bitmap);
+        try
+        {
+            BitBlt(copy, 0, 0, width, height, screen, 0, 0, 0x00CC0020);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(Imaging.CreateBitmapSourceFromHBitmap(bitmap, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions())));
+            using var file = System.IO.File.Create(Path.Combine(pictures, $"{++number:00}-{name}.png"));
+            encoder.Save(file);
+        }
+        finally
+        {
+            SelectObject(copy, old);
+            DeleteObject(bitmap);
+            DeleteDC(copy);
+            ReleaseDC(0, screen);
+        }
+    }
+
+    /// <summary>End it hard, as the Task Manager does.</summary>
+    public static void Kill()
+    {
+        foreach (var one in Running)
+        {
+            one.Kill();
+            one.WaitForExit(5000);
+        }
+    }
+
+    public void Dispose() => Kill();
+
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint window);
+    [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, int how, nint more);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int which);
+    [DllImport("user32.dll")] private static extern nint GetDC(nint window);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(nint window, nint dc);
+    [DllImport("gdi32.dll")] private static extern nint CreateCompatibleDC(nint dc);
+    [DllImport("gdi32.dll")] private static extern nint CreateCompatibleBitmap(nint dc, int width, int height);
+    [DllImport("gdi32.dll")] private static extern nint SelectObject(nint dc, nint what);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(nint what);
+    [DllImport("gdi32.dll")] private static extern bool DeleteDC(nint dc);
+    [DllImport("gdi32.dll")] private static extern bool BitBlt(nint to, int x, int y, int width, int height, nint from, int fromX, int fromY, int how);
+}

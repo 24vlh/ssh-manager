@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Everything between the window and the engine. It draws nothing, so its tests run without a window, also on Linux. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseWPF>false</UseWPF>
+    <RootNamespace>SshManager.Window</RootNamespace>
+    <AssemblyName>SshManager.Desk</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../engine/Core/SshManager.Core.csproj" />
+    <InternalsVisibleTo Include="SshManager.Window" />
+    <InternalsVisibleTo Include="SSH Manager" />
+    <InternalsVisibleTo Include="SshManager.Tests" />
+    <InternalsVisibleTo Include="SshManager.Desk.Tests" />
+  </ItemGroup>
+</Project>

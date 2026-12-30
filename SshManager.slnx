@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/app/">
+    <Project Path="app/Program/SshManager.Program.csproj" />
+    <Project Path="app/SshManager/SshManager.csproj" />
+    <Project Path="app/Desk/SshManager.Desk.csproj" />
+  </Folder>
+  <Folder Name="/engine/">
+    <Project Path="engine/Core/SshManager.Core.csproj" />
+    <Project Path="engine/Link/SshManager.Link.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="app/SshManager.Tests/SshManager.Tests.csproj" />
+    <Project Path="app/Desk.Tests/SshManager.Desk.Tests.csproj" />
+    <Project Path="engine/Tests/SshManager.Core.Tests.csproj" />
+    <Project Path="engine/CommandLine/sshm.csproj" />
+  </Folder>
+</Solution>

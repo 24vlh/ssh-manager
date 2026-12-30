@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The program that a person starts. Everything that it shows is in SshManager.Window, and the tests start that too. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>SshManager.Program</RootNamespace>
+    <AssemblyName>SSH Manager</AssemblyName>
+    <Product>SSH Manager</Product>
+    <AssemblyTitle>SSH Manager</AssemblyTitle>
+    <ApplicationIcon>../SshManager/App.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <!-- .NET would load code that the environment names, before the first line of the program. -->
+    <StartupHookSupport>false</StartupHookSupport>
+    <!-- JSY Desktop publishes one folder that a person can carry along: this program at the top, every other file in App with .NET in it, and what the program writes in Data. -->
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <JsyPortable>true</JsyPortable>
+    <!-- Compiled for the processor before it is delivered, so the first window does not wait for that. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <!-- It would collect statistics during the start, to compile again later. A program with a window waits for people, not for its processor. -->
+    <TieredPGO>false</TieredPGO>
+    <EventSourceSupport>false</EventSourceSupport>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>none</DebugType>
+    <!-- The notes for a debugger stay with the build. -->
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The .NET that the program brings along. -->
+    <FrameworkReference Update="Microsoft.WindowsDesktop.App" RuntimeFrameworkVersion="10.0.16" TargetingPackVersion="10.0.16" />
+    <ProjectReference Include="../SshManager/SshManager.csproj" />
+    <!-- A small program of its own for Git and Linux. It lies in App, and it is the same for every processor. -->
+    <ProjectReference Include="../../engine/Link/SshManager.Link.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishReadyToRun"
+                      OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>

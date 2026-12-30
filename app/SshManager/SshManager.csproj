@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SshManager.Window</RootNamespace>
+    <AssemblyName>SshManager.Window</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="JSY.Desktop.Wpf" Version="[$(JsyDesktop)]" />
+    <!-- The engine uses it. Here it is named for its licence, which About shows. -->
+    <PackageReference Include="BouncyCastle.Cryptography" Version="[2.7.0]" GeneratePathProperty="true" />
+    <Resource Include="App.ico" />
+    <InternalsVisibleTo Include="SshManager.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Desk/SshManager.Desk.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Not under Words/, because the library reads what lies there and expects both languages in it. -->
+    <EmbeddedResource Include="Words/ro.json" LogicalName="Romanian.json" />
+    <EmbeddedResource Include="Help/**/*.md" LogicalName="Help/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The package of SSH.NET has no text of its licence, so it lies here. -->
+    <EmbeddedResource Include="../../LICENSE" LogicalName="Licences/SSH Manager.txt" />
+    <EmbeddedResource Include="Licences/*.txt" LogicalName="Licences/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(PkgBouncyCastle_Cryptography)/LICENSE.md" LogicalName="Licences/Bouncy Castle.txt" />
+  </ItemGroup>
+</Project>

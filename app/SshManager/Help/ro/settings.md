@@ -1,0 +1,18 @@
+# Setări
+
+## Unde merg cheile tale
+
+Fiecare comutator este o alegere separată. Când îl oprești, tot ce s-a scris pentru el se retrage. Setările tale de ssh și Git rămân cum erau. **Ce schimbă aceste comutatoare** numește fiecare fișier.
+
+Dacă alt program ține ocupat unul dintre aceste fișiere, alegerea ta rămâne valabilă. Prima pagină spune atunci ce lipsește, iar SSH Manager încearcă singur din nou.
+
+## Când se blochează seiful
+
+- **Împreună cu Windows.** Este pornit de la început. Cheile tale merg din nou după ce deschizi seiful.
+- **După un timp fără mine.** La început sunt 30 de minute în care nimeni nu a atins tastatura sau mouse-ul. Alege 5 minute pe un PC la care ajung și alții. Se numără și orele în care PC-ul a dormit.
+
+Cu **Niciodată** și fără primul comutator seiful rămâne deschis până îl blochezi, oprești SSH Manager sau te deconectezi.
+
+## Să fie gata când mă conectez
+
+SSH Manager așteaptă lângă ceas și cere parola când un program are nevoie de o cheie.
