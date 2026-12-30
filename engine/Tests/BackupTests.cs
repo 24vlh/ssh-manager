@@ -198,8 +198,8 @@ public class BackupTests : Samples
             Assert.Empty(Backups.List(opened, way));
             Assert.Single(Backups.List(vault, way));
         }
-        // .NET takes such a way for a drive when it deletes the folder around it, and Windows Server refuses that.
-        finally { Directory.Delete(way); }
+        // .NET takes such a way for a drive when it deletes the folder around it, and Windows Server refuses that. If this fails too, the end of the test names the folder that is left, and what the check itself said stays readable.
+        finally { try { Directory.Delete(way); } catch (Exception problem) when (problem is IOException or UnauthorizedAccessException) { } }
     }
 
     [Fact]

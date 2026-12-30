@@ -61,6 +61,13 @@ internal static class Program
                 return Review.Take(to, share, started, all.Where(one => only.Length == 0 || only.Contains(one.Name)).Where((_, at) => at % own[1] == own[0] - 1).Select(one => (one.Name, (Func<Pictures>)(() => new Pictures(() => Window(Invented.Usual), Look)), one.Open)));
             }
 #if IN_WINE
+            // Wine is ready for the checks once this window has stood there with its letters.
+            if (arguments is ["ready"])
+            {
+                var window = Window(Invented.Usual);
+                window.ContentRendered += (_, _) => app.Shutdown();
+                return app.Run(window);
+            }
             // Every screen as a picture, without the screen of a Windows.
             if (arguments is ["drawn", var drawn, var portion])
             {
