@@ -87,7 +87,19 @@ internal static class Program
                 .. Spoken.Menus(all.Where(one => Review.Menus.Contains(one.Name)), () => new(started, new Invented(Invented.Usual)))]);
             return failed + Reached.Report(arguments);
         }
-        finally { place.Delete(true); }
+        finally
+        {
+            // The last setting can still be on its way to the drive. An error here would also cover what the checks found, so what stays is only named.
+            for (int i = 0; ; i++)
+            {
+                try { place.Delete(true); break; }
+                catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+                {
+                    if (i == 50) { Console.WriteLine($"{place.FullName} stays behind: {problem.Message}"); break; }
+                    Thread.Sleep(100);
+                }
+            }
+        }
     }
 
     /// <summary>The steps of a person in a window that stands already.</summary>
@@ -136,8 +148,24 @@ internal static class Program
     {
         var room = SystemParameters.WorkArea;
         (screen.Window.Left, screen.Window.Top) = (room.Left + (room.Width - screen.Window.ActualWidth) / 2, room.Top + (room.Height - screen.Window.ActualHeight) / 2);
+        // Questions stand in a line and each waits a minute for its answer. One that a check left behind would hide this one now, and come to the front in the middle of a later check.
+        Check(Asked.Length == 0, "A question from before is still there.");
         _ = ask();
         screen.Wait(500);
+        Check(Asked is [{ IsVisible: true }], "The question doesn't show.");
+    }
+
+    private static System.Windows.Window[] Asked => [.. Application.Current.Windows.Cast<System.Windows.Window>().Where(window => window.GetType().Name == "QuestionWindow")];
+
+    /// <summary>Take the question away that a screen has asked. It ignores a press that comes too early, also this one, so it is tried until it is gone.</summary>
+    internal static void Unasked(Action<TimeSpan> wait)
+    {
+        for (int i = 0; i < 10 && Asked is [var first, ..]; i++)
+        {
+            wait(TimeSpan.FromMilliseconds(700));
+            first.Close();
+        }
+        Check(Asked.Length == 0, "A question stays open.");
     }
 
     private static readonly Asker Shop = new("Git", @"D:\Code\shop"), Terminal = new("ssh", "Windows Terminal");

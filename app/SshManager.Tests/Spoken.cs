@@ -1,4 +1,5 @@
 global using static SshManager.Window.Texts;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -38,16 +39,21 @@ internal static partial class Spoken
         try
         {
             using var window = new TestWindow(make());
-            one.Open(window.Steps);
-            window.Render();
-            Equal("", string.Join("\n        ", Read().Where(IsEnglish)), "English stayed");
-            Equal("", string.Join(", ", Lang.Unknown), "These have no Romanian");
+            try
+            {
+                one.Open(window.Steps);
+                window.Render();
+                Equal("", string.Join("\n        ", Read().Where(IsEnglish)), "English stayed");
+                Equal("", string.Join(", ", Lang.Unknown), "These have no Romanian");
+            }
+            finally { Program.Unasked(window.Wait); }
         }
         finally { Lang.Use("en"); }
     })));
 
     /// <summary>
     /// A menu may go on below its window, because it is a window of its own. So in a narrow window at the lower edge of the screen every entry still has to lie on the screen, or come there when the menu scrolls.
+    /// Windows lets a menu cover the taskbar. So Windows itself is asked whose window a press on the entry would reach.
     /// </summary>
     public static IEnumerable<(string, Action)> Menus(IEnumerable<(string Name, Action<Screen> Open)> screens, Func<MainWindow> make) => screens.SelectMany(one => Lang.Known.Select(language => ($"every entry can be reached, {language}: {one.Name}", (Action)(() =>
     {
@@ -59,28 +65,73 @@ internal static partial class Spoken
             (own.Width, own.Height) = (own.MinWidth, Math.Min(700, room.Height));
             (own.Left, own.Top) = (room.Left, room.Bottom - own.Height);
             window.Render();
+            using var watch = new MenuWatch();
             one.Open(window.Steps);
-            window.Render();
             MenuItem[] Entries() => [.. PresentationSource.CurrentSources.OfType<HwndSource>().Where(source => source.RootVisual is not System.Windows.Window).SelectMany(source => Parts<MenuItem>(source.RootVisual)).Where(item => item.IsVisible)];
-            Check(Entries().Length > 1, "No menu is open.");
-            var toPixels = PresentationSource.FromVisual(own)!.CompositionTarget!.TransformToDevice;
-            var (from, to) = (toPixels.Transform(room.TopLeft), toPixels.Transform(room.BottomRight));
+            for (long begin = Environment.TickCount64; !watch.HasOpened && Environment.TickCount64 - begin < 5000;) window.Wait(TimeSpan.FromMilliseconds(50));
+            window.Render();
+            Check(Entries().Length > 1, "No menu is open. " + watch.What);
+            var to = PresentationSource.FromVisual(own)!.CompositionTarget!.TransformToDevice.Transform(new Point(SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight));
             List<string> away = [];
             foreach (var entry in Entries())
             {
                 entry.BringIntoView();
                 window.Render();
                 Point begins = entry.PointToScreen(default), ends = entry.PointToScreen(new(entry.ActualWidth, entry.ActualHeight));
-                bool isOn = begins.X >= from.X && begins.Y >= from.Y && ends.X <= to.X && ends.Y <= to.Y;
+                bool isOn = begins.X >= 0 && begins.Y >= 0 && ends.X <= to.X && ends.Y <= to.Y;
                 // What a menu that scrolls hides lies on the screen by its numbers too. So the place itself is asked what is there.
-                var root = (UIElement)PresentationSource.FromVisual(entry)!.RootVisual;
-                bool isSeen = root.InputHitTest(root.PointFromScreen(new((begins.X + ends.X) / 2, (begins.Y + ends.Y) / 2))) is DependencyObject found && Above(found).Contains(entry);
-                if (!isOn || !isSeen && entry.IsEnabled) away.Add($"{entry.Header} at {begins} to {ends}, the screen ends at {to}");
+                var source = (HwndSource)PresentationSource.FromVisual(entry)!;
+                var root = (UIElement)source.RootVisual;
+                nint there = WindowFromPoint(new((int)(begins.X + ends.X) / 2, (int)(begins.Y + ends.Y) / 2));
+                bool isSeen = there == source.Handle && root.InputHitTest(root.PointFromScreen(new((begins.X + ends.X) / 2, (begins.Y + ends.Y) / 2))) is DependencyObject found && Above(found).Contains(entry);
+                if (!isOn || !isSeen && entry.IsEnabled) away.Add($"{entry.Header} at {begins} to {ends}, the screen ends at {to}, there lies {(there == source.Handle ? "the menu" : MenuWatch.Called(there))}");
             }
             Equal("", string.Join("\n        ", away), "Nobody reaches these entries");
         }
         finally { Lang.Use("en"); }
     }))));
+
+    [StructLayout(LayoutKind.Sequential)] private readonly record struct Spot(int X, int Y);
+    [DllImport("user32.dll")] private static extern nint WindowFromPoint(Spot point);
+
+    /// <summary>Keeps when a menu opened and who closed it, so that a menu that is gone can be explained without another run.</summary>
+    private sealed class MenuWatch : IDisposable
+    {
+        [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(nint window, System.Text.StringBuilder name, int size);
+        private static readonly System.ComponentModel.DependencyPropertyDescriptor IsOpen = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(ContextMenu.IsOpenProperty, typeof(ContextMenu));
+        private static MenuWatch? now;
+        private readonly List<ContextMenu> menus = [];
+        private readonly List<string> seen = [];
+
+        static MenuWatch() => EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent, new RoutedEventHandler((menu, _) => now?.Follow((ContextMenu)menu)));
+
+        public MenuWatch() => now = this;
+        public bool HasOpened => menus.Count > 0;
+        public string What => seen.Count == 0 ? "None was opened." : string.Join("\n        ", [.. seen, $"Now {menus.Count(menu => menu.IsOpen)} of {menus.Count} are open, {menus.Count(menu => menu.IsVisible)} can be seen, in front: {Called(GetForegroundWindow())}."]);
+
+        public static string Called(nint window)
+        {
+            var name = new System.Text.StringBuilder(100);
+            _ = GetClassName(window, name, name.Capacity);
+            return name.ToString();
+        }
+
+        private void Follow(ContextMenu menu)
+        {
+            menus.Add(menu);
+            seen.Add("Opened.");
+            IsOpen.AddValueChanged(menu, Changed);
+        }
+
+        private void Changed(object? menu, EventArgs e) => seen.Add($"{(((ContextMenu)menu!).IsOpen ? "Opened again" : "Closed")}. In front: {Called(GetForegroundWindow())}. {string.Join(" < ", new System.Diagnostics.StackTrace().GetFrames().Skip(1).Select(frame => frame.GetMethod()?.Name).Take(40))}");
+
+        public void Dispose()
+        {
+            now = null;
+            foreach (var menu in menus) IsOpen.RemoveValueChanged(menu, Changed);
+        }
+    }
 
     private static IEnumerable<DependencyObject> Above(DependencyObject part)
     {

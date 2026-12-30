@@ -161,7 +161,7 @@ internal sealed class RealProgram : IDisposable
     }
 
     /// <summary>What a list shows as chosen.</summary>
-    public static string Chosen(string list) => ((ValuePattern)Wait(one => one.Name == list && one.Type == ControlType.ComboBox, $"list “{list}”").GetCurrentPattern(ValuePattern.Pattern)).Current.Value;
+    public static string Chosen(string list) => ((SelectionPattern)Wait(one => one.Name == list && one.Type == ControlType.ComboBox, $"list “{list}”").GetCurrentPattern(SelectionPattern.Pattern)).Current.GetSelection().Single().Current.Name.Replace('\u00a0', ' ');
 
     public static bool IsTicked(string name) => ((TogglePattern)Wait(one => one.Name == name && Way(one.Element, TogglePattern.Pattern) is not null, $"box “{name}”").GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState == ToggleState.On;
 
@@ -193,9 +193,12 @@ internal sealed class RealProgram : IDisposable
     public static void ToFront()
     {
         if (MainOne() is not { } window) return;
+        nint own = Safe(() => window.Current.NativeWindowHandle, 0);
+        // Alt opens the menu of Windows in a window that has the keyboard already, and the next key would go there.
+        if (GetForegroundWindow() == own) return;
         // Windows gives the front only to a program that got a key press just now.
         Key(0x12);
-        SetForegroundWindow(Safe(() => window.Current.NativeWindowHandle, 0));
+        SetForegroundWindow(own);
         Thread.Sleep(300);
     }
 
@@ -240,6 +243,7 @@ internal sealed class RealProgram : IDisposable
     public void Dispose() => Kill();
 
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint window);
+    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, int how, nint more);
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int which);
     [DllImport("user32.dll")] private static extern nint GetDC(nint window);

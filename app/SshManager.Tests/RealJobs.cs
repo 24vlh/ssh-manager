@@ -174,6 +174,12 @@ internal sealed class RealJobs(string folder, string servers)
         app.Press("Servers and Git");
         app.Press("Use them here…");
         app.Press("Use them here");
+        Works();
+    }
+
+    /// <summary>ssh asks the program, and the page says so.</summary>
+    private void Works()
+    {
         RealProgram.Until(() => File.Exists(Path.Combine(SshFolder, "config")) && File.ReadAllText(Path.Combine(SshFolder, "config")).StartsWith("Include jsy-ssh-manager/config", StringComparison.Ordinal), "ssh doesn't read the servers of the app.");
         app.Reads("Your keys work in");
     }
@@ -632,11 +638,11 @@ internal sealed class RealJobs(string folder, string servers)
             Get(Words, false);
             app.Reads("Write the key there without protection?");
             app.Picture("no-protection");
-            app.PressInQuestion("Choose another place");
+            app.Press("Choose another place");
             Thread.Sleep(1000);
             Must(Directory.GetFiles(to).Length == 0, "after a no nothing lies on the stick");
             app.Press("Save the key there");
-            app.PressInQuestion("Write it there all the same");
+            app.Press("Write it there all the same");
             RealProgram.Until(() => Directory.GetFiles(to).Length == 2, "After a yes the files are missing on the stick.");
         }
         else Must(false, "the drive X with FAT32 is missing, so nobody tried a stick");
@@ -848,6 +854,8 @@ internal sealed class RealJobs(string folder, string servers)
         app.Press("Open a key file…");
         app.File(twin);
         app.Reads("twin");
+        // The panel of a file with a fault offers the repair. The rest lies in its menu.
+        app.Press("More for twin");
         app.Press("Compare it…");
         app.Press("Another file…");
         app.File(nas);
@@ -870,7 +878,7 @@ internal sealed class RealJobs(string folder, string servers)
         app.Press("More for nas");
         app.Press("Delete…");
         app.Type("Type nas to go on", "nas");
-        app.PressInQuestion("Delete the key file");
+        app.Press("Delete the key file");
         app.Reads("nas is deleted");
         Must(!File.Exists(nas) && !File.Exists(nas + ".pub") && File.Exists(usual) && File.Exists(twin), "only this key is gone, with its public half");
         app.Picture("deleted");
@@ -892,12 +900,13 @@ internal sealed class RealJobs(string folder, string servers)
         app.Reads("We found 1 key");
         app.Press("Take them in");
         app.Reads("also lies in a file on this PC");
-        UseHere();
+        // Who takes the found keys in uses them from the vault at once. The page of the found keys says that.
+        Works();
         app.Press("On this PC");
         app.Reads("It gives a key to every program, also while your vault is locked.");
         app.Picture("agent");
         app.Press("Take them out…");
-        app.PressInQuestion("Take them out");
+        app.Press("Take them out");
         app.Reads("They work only while your vault is open now.");
         var left = Runs(add, Work, "-l");
         Must(!left.Said.Contains("mine", StringComparison.Ordinal) && left.Said.Contains("foreign", StringComparison.Ordinal), "only the key of the vault left the agent of Windows");
@@ -965,6 +974,9 @@ internal sealed class RealJobs(string folder, string servers)
         app.Type("Password", Words);
         app.Type("Once more", Words);
         app.Press("Create the vault");
+        // One notice at a time. The next one comes when the person leaves this one.
+        app.Reads("SSH Manager runs as administrator");
+        app.Press("Leave it");
         app.Reads("There is no key in your vault yet");
         Must(File.Exists(Vault), "everything else works as usual");
     }
@@ -1233,7 +1245,7 @@ internal sealed class RealJobs(string folder, string servers)
         Must(Lies("Ubuntu", "mira").Contains("id_ed25519", StringComparison.Ordinal), "leaving the question deletes nothing");
         app.Press("More for id_ed25519");
         app.Press("Delete…");
-        app.PressInQuestion("Delete the key file");
+        app.Press("Delete the key file");
         app.Reads("id_ed25519 is deleted");
         app.Picture("deleted");
         Must(!Lies("Ubuntu", "mira").Contains("id_ed25519", StringComparison.Ordinal), "the key is gone there, with its public half");
@@ -1250,7 +1262,7 @@ internal sealed class RealJobs(string folder, string servers)
         app.Reads("Delete id_ed25519?");
         Must(RealProgram.Says("Your vault has the same key, so nothing is lost."), "the key is in the vault before the file goes");
         // The app ends in the middle. The key lies there whole, or it is gone. Half a key there would be the only fault.
-        app.PressInQuestion("Delete the key file");
+        app.Press("Delete the key file");
         RealProgram.Kill();
         Thread.Sleep(3000);
         string rest = As("CentOS", "root", "sha256sum ~/.ssh/id_ed25519* 2>/dev/null").Said;
