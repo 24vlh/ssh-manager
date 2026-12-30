@@ -1,7 +1,7 @@
 #!/bin/bash
 # Packs the last build for a person: pack.sh FOLDER [win-x64|win-arm64] [LABEL]. The label stands in the name of the archive only. Without one it is the version with the number of the build.
 # The archive holds one folder "ssh-manager": the program at the top, App with everything that it needs and the licences of all parts, and an empty Data. JSY Desktop builds this layout.
-# The same build gives the same archive. SHA256SUMS-RUNTIME.txt lies beside it.
+# The same build gives the same archive on the same computer. Another version of zlib packs the same files a little tighter or looser. SHA256SUMS-RUNTIME.txt lies beside it.
 # A package with the version as its name is for other people, so it needs the released JSY Desktop. With another one give it a label, such as 1.0.0-rc.1-preview.
 . "$(dirname "${BASH_SOURCE[0]}")/../work.sh"; set -e
 [ $# -ge 1 ] || { sed -n '2,3s/^# //p' "${BASH_SOURCE[0]}"; exit 2; }
@@ -55,10 +55,10 @@ for name in names:
 folder.mkdir(parents=True, exist_ok=True)
 archive = folder / f"SSH-Manager-{label}-{runtime}.zip"; size = 0; when = (2026, 12, 30, 0, 0, 0)
 with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as package:
-    # Each file has the same date, so the same build gives the same archive.
+    # Each file has the same date, and nothing else in the archive changes from build to build.
     for name, data in [*((name, (build / name).read_bytes()) for name in names), *((f"App/Licences/{title}.txt", text) for title, text in sorted(licences.items()))]:
         package.writestr(zipfile.ZipInfo(f"{top}/{name}", when), data, zipfile.ZIP_DEFLATED); size += len(data)
-    empty = zipfile.ZipInfo(f"{top}/Data/", when); empty.external_attr = 0x10; package.writestr(empty, b"")
+    empty = zipfile.ZipInfo(f"{top}/Data/", when); empty.external_attr = 0o40755 << 16 | 0x10; package.writestr(empty, b"")
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 (folder / f"SHA256SUMS-{runtime}.txt").write_text(f"{digest}  {archive.name}\n")
 print(f"{digest}  {archive.name}, {archive.stat().st_size / 1e6:.0f} MB, {size / 1e6:.0f} MB unpacked, {len(names)} files and {len(licences)} licences")

@@ -50,8 +50,9 @@ jobs:
           # sshd is a server that a test starts for itself. puttygen makes the files of PuTTY that three tests compare with ours. bwrap keeps every test in a box.
           sudo apt-get install -qy --no-install-recommends openssh-server putty-tools bubblewrap
           sudo systemctl disable --now ssh.socket ssh.service
-          # This Ubuntu lets a program make a box only when it is told so.
+          # This Ubuntu lets a program make a box only when it is told so. Since 26.04 it also has a rule for bwrap that takes every right from what runs in the box, and a test server needs a second box inside the first.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          rule=/etc/apparmor.d/bwrap-userns-restrict; if [ -e "$rule" ]; then sudo apparmor_parser --remove "$rule"; fi
 
       - name: Run every class in a box of its own
         run: |

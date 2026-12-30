@@ -88,6 +88,7 @@ internal sealed class TestWindow : IDisposable
     /// <summary>What a click does: the field gets the keyboard, the button works.</summary>
     public void Click(FrameworkElement element)
     {
+        Check(element.IsVisible, $"Nobody can see {element}, so nobody can press it.");
         element.Focus();
         if (UIElementAutomationPeer.CreatePeerForElement(element) is { } peer)
             if (peer.GetPattern(PatternInterface.Toggle) is IToggleProvider tick) tick.Toggle();
@@ -98,6 +99,7 @@ internal sealed class TestWindow : IDisposable
     /// <summary>Files from the Explorer are let go above an element.</summary>
     public void Drag(FrameworkElement from, FrameworkElement over, FrameworkElement to, params string[] files)
     {
+        foreach (var element in new[] { from, over, to }) Check(element.IsVisible, $"Nobody can see {element}, so nobody can press it.");
         var data = new DataObject(DataFormats.FileDrop, files);
         foreach (var what in new[] { DragDrop.PreviewDragEnterEvent, DragDrop.DragEnterEvent, DragDrop.PreviewDropEvent, DragDrop.DropEvent })
         {

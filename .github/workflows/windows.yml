@@ -158,4 +158,4 @@ jobs:
           "sshm $said"
 
       - name: Run the application's own checks
-        run: ./.github/check.ps1 -Checks checks
+        run: ./.github/check.ps1 -Checks checks -Sshm (Join-Path $env:RUNNER_TEMP 'my programs/ssh-manager/App/sshm.exe')

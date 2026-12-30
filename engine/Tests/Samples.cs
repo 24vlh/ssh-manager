@@ -60,6 +60,17 @@ public abstract class Samples : IDisposable
         return secret.Bytes.ToArray();
     }
 
+    /// <summary>
+    /// sshm as a program of its own. SSHM_PROGRAM names the delivered one. In Windows a program is an EXE, and the guarded one begins itself once more, so nobody starts it through dotnet there.
+    /// </summary>
+    protected static System.Diagnostics.ProcessStartInfo Sshm(params string[] words)
+    {
+        string own = Environment.ProcessPath!, folder = AppContext.BaseDirectory;
+        if (Environment.GetEnvironmentVariable("SSHM_PROGRAM") is { Length: > 0 } delivered) return new(delivered, words);
+        if (OperatingSystem.IsWindows()) return new(Path.Combine(folder, "sshm.exe"), words);
+        return Path.GetFileNameWithoutExtension(own) == "dotnet" ? new(own, [Path.Combine(folder, "sshm.dll"), .. words]) : new(Path.Combine(folder, "sshm"), words);
+    }
+
     protected static Reason Fails(Action action) => Assert.Throws<Problem>(action).Reason;
 
     /// <summary>What a test started ends here, before its folder goes.</summary>

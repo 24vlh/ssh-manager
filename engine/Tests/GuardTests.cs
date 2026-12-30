@@ -49,10 +49,7 @@ public sealed partial class GuardTests : Samples
 
     private Process Start(bool isClean = false, string? setting = null)
     {
-        string own = Environment.ProcessPath!, folder = AppContext.BaseDirectory;
-        bool hosted = Path.GetFileNameWithoutExtension(own).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
-        string[] words = ["serve", VaultPath];
-        var start = hosted ? new ProcessStartInfo(own, [Path.Combine(folder, "sshm.dll"), .. words]) : new ProcessStartInfo(Path.Combine(folder, OperatingSystem.IsWindows() ? "sshm.exe" : "sshm"), words);
+        var start = Sshm("serve", VaultPath);
         (start.RedirectStandardInput, start.RedirectStandardOutput, start.RedirectStandardError, start.CreateNoWindow) = (true, true, true, true);
         if (isClean)
         {
@@ -111,6 +108,8 @@ public sealed partial class GuardTests : Samples
         Assert.False(HasDoor(program.Id));
         if (OperatingSystem.IsWindows())
         {
+            // An administrator with the right for debuggers gets in everywhere, and PowerShell and the computers of GitHub switch it on for all that they start. The promise is about programs without it.
+            Process.LeaveDebugMode();
             // To read, to write, to start a thread, to copy its handles, everything a debugger wants, and to give itself these rights.
             foreach (uint right in new uint[] { 0x10, 0x20, 0x8, 0x2, 0x40, 0x400, 0x200, 0x1FFFFF, 0x40000, 0x80000 }) Assert.False(CanOpen(program.Id, right), $"right 0x{right:x}");
             Assert.True(CanOpen(program.Id, 0x1000));

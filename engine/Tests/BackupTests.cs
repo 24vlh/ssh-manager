@@ -193,8 +193,13 @@ public class BackupTests : Samples
         AddKey(vault, "home");
         var first = Backups.Make(vault, folder, Now);
         using var opened = Again(vault, first.Path);
-        Assert.Empty(Backups.List(opened, way));
-        Assert.Single(Backups.List(vault, way));
+        try
+        {
+            Assert.Empty(Backups.List(opened, way));
+            Assert.Single(Backups.List(vault, way));
+        }
+        // .NET takes such a way for a drive when it deletes the folder around it, and Windows Server refuses that.
+        finally { Directory.Delete(way); }
     }
 
     [Fact]

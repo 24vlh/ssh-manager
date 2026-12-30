@@ -912,8 +912,9 @@ internal static class Program
             {
                 var main = (MainWindow)window.Window;
                 Reached.Behind(main.Desk).Refuses = why;
-                var area = Parts<DropArea>(window.Window).First();
-                window.Drag(area, area, area, Path.Combine(Path.GetTempPath(), "id_new"));
+                // The area for files shows itself only while they are held over the window.
+                var field = Parts<SearchField>(window.Window).First(field => field.IsVisible);
+                window.Drag(field, field, field, Path.Combine(Path.GetTempPath(), "id_new"));
                 window.Until(() => Says(window), "Nobody said that the files were refused.");
             }
             using (var window = new TestWindow(make(Invented.NewWords, default)))

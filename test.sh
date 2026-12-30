@@ -59,5 +59,8 @@ for class in "${classes[@]}"; do
   printf '%s %s tests, %s failed, %s skipped, %s s\n' "$class" "${t:-0}" "$((${f:-0} + ${e:-0}))" "${s:-0}" "${seconds:-?}" >> "$runs/all"
 done
 column -t "$runs/all" 2>/dev/null || cat "$runs/all"
+if [ $bad = 1 ] && grep -qF 'unshare: unshare failed' "$results"/*.txt; then
+  echo "This Linux allows no second box inside the box of a test, and a test that starts a server needs one. On Ubuntu 26.04 and later a rule for bwrap does this. This takes it away until the next start: sudo apparmor_parser --remove /etc/apparmor.d/bwrap-userns-restrict"
+fi
 echo "$part: ${#classes[@]} classes, $total tests, $failed failed, $skipped skipped."
 exit $bad

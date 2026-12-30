@@ -17,9 +17,7 @@ public sealed class PipedTests : Samples
 
     private static (int Code, string Said, string Shown) Run(string[] words, params byte[][] sent)
     {
-        string own = Environment.ProcessPath!, folder = AppContext.BaseDirectory;
-        bool hosted = Path.GetFileNameWithoutExtension(own).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
-        var start = hosted ? new ProcessStartInfo(own, [Path.Combine(folder, "sshm.dll"), .. words]) : new ProcessStartInfo(Path.Combine(folder, OperatingSystem.IsWindows() ? "sshm.exe" : "sshm"), words);
+        var start = Sshm(words);
         (start.RedirectStandardInput, start.RedirectStandardOutput, start.RedirectStandardError, start.CreateNoWindow) = (true, true, true, true);
         using var program = Process.Start(start)!;
         var said = program.StandardError.ReadToEndAsync();

@@ -1,6 +1,6 @@
 # The checks of SSH Manager on a computer with Windows that is there for tests: the engine with keys that it makes itself, then the jobs of the window with an invented PC.
-# $Checks is what app/checks.sh has built. Never use real keys, settings or data here.
-param([Parameter(Mandatory)][string]$Checks)
+# $Checks is what app/checks.sh has built. The engine is tried with the delivered command line, $Sshm. Never use real keys, settings or data here.
+param([Parameter(Mandatory)][string]$Checks, [Parameter(Mandatory)][string]$Sshm)
 
 $ErrorActionPreference = 'Stop'
 # Puts lines beside the result of the run, where everybody can read them. The complete log is only for people who are signed in to GitHub.
@@ -10,6 +10,7 @@ function Show([ValidateSet('error', 'notice')][string]$Kind, [string]$Title, [st
 }
 
 $failed = @()
+$env:SSHM_PROGRAM = (Resolve-Path -LiteralPath $Sshm).Path
 dotnet "$Checks/engine/SshManager.Core.Tests.dll" -noLogo -noColor 2>&1 | Tee-Object -Variable said | Out-Host
 $code = $LASTEXITCODE; $lines = "$($said -join "`n")" -split "`n"
 $total = $lines | Where-Object { $_ -match 'Total: \d+' } | Select-Object -Last 1

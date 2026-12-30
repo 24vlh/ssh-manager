@@ -26,7 +26,7 @@ No test uses a real key, server or account. Each one makes its own, and what run
 
 ## On a real Windows
 
-`bash app/checks.sh FOLDER win-x64` builds the tests for a computer with Windows. Bring the folder there and run `.github/check.ps1 -Checks FOLDER`. It takes the pointer and the keyboard, so use a virtual machine that you can throw away.
+`bash app/checks.sh FOLDER win-x64` builds the tests for a computer with Windows. Bring the folder there and run `.github/check.ps1 -Checks FOLDER -Sshm PROGRAM/App/sshm.exe`. It takes the pointer and the keyboard, so use a virtual machine that you can throw away.
 
 The complete test before a release adds what no other place can show: real servers and Git, two real Linux systems in WSL, a power cut while the vault is saved, a stick that goes away, a locked PC, and the sign beside the clock. What a person does there is in `app/SshManager.Tests/RealJobs.cs`, and it refuses to start on anything but a virtual machine. The scripts that prepare that computer are not in this repository yet.
 
