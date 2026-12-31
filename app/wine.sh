@@ -11,7 +11,8 @@
 . "$(dirname "${BASH_SOURCE[0]}")/../work.sh"
 image=localhost/ssh-manager-wine; parts=${PARTS:-4}; out="$WORK/wine"
 # Without a change in its folder this takes a second.
-podman build -q -t $image "$project/app/wine" 8>&- >/dev/null || exit 1
+# The first time it loads packages from outside. When these don't come, that is said instead of waiting without end.
+timeout -k 10 "${IMAGE_TIME:-900}" podman build -q -t $image "$project/app/wine" 8>&- >/dev/null || { [ $? != 124 ] || echo "The image for Wine was not ready in time. The packages from outside did not come. No check has run." >&2; exit 1; }
 if [ "${1:-}" = life ]; then
   built="$copy/artifacts/app/win-x64"; [ -d "$built/App" ] || { echo "There is no build for x64. Run app/build.sh first." >&2; exit 1; }
   podman run --rm --network none --cap-drop all --security-opt no-new-privileges --memory 3g --memory-swap 3g --pids-limit 1000 -e VERSION="$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' "$project/Directory.Build.props")" -v "$built:/built:ro" $image /life.sh; exit $?
