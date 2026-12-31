@@ -739,7 +739,9 @@ internal sealed class RealJobs(string folder, string servers)
         RealProgram.Kill();
         app.Start();
         Unlock();
-        if (RealProgram.Says("Only look into the vault")) app.Press("Only look into the vault");
+        // The keys work nowhere on this PC, so the app offers it again. That page has a box for Windows too, so it has to go before the settings are read.
+        app.Reads("Only look into the vault");
+        app.Press("Only look into the vault");
         app.Press("Settings");
         Must(!RealProgram.IsTicked("Windows") && RealProgram.Chosen("After a time without me") == "5 minutes", "the settings are the same after a restart");
         app.Escape();
@@ -1035,10 +1037,7 @@ internal sealed class RealJobs(string folder, string servers)
         Connect("git@" + at);
         app.Reads("Is this your server?");
         app.Press("This is my server");
-        app.Reads($"Let {at} know your key");
-        app.Press("Copy the key and open " + at);
-        RealProgram.ToFront();
-        if (!RealProgram.Says("knows you as mira")) app.Press("Look again");
+        // The site has the key already, so nobody has to bring it there.
         app.Reads("knows you as mira");
         app.Press("Settings");
         app.Choose("Sign my commits", "With the key Home");

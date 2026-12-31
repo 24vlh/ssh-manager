@@ -829,6 +829,19 @@ internal static class Program
             window.Invoke("Undo");
             Check(main.Desk.Now.Keys.Any(key => key.Name == "Work"), "Undo did not bring the key back.");
         }),
+        ("After the backup that the notice asked for, the same button goes on", () =>
+        {
+            var none = Invented.Hint;
+            using var window = new TestWindow(make(none with { Keys = [.. none.Keys.Select(key => key with { IsInBackup = false })], Vault = none.Vault! with { Backup = null } }, default));
+            var main = (MainWindow)window.Window;
+            window.Invoke("Keep them only in the vault…");
+            window.Until(() => Panel(window)?.Title == "Back up", "Without a backup nobody asks for one.");
+            Parts<PathField>(window.Window).Single(field => field.IsVisible).Value = @"E:\Backups";
+            window.Invoke("Back up now");
+            window.Until(() => Panel(window) is null && main.Desk.Now.Keys.All(key => key.IsInBackup), "The backup was not made.");
+            window.Invoke("Keep them only in the vault…");
+            window.Until(() => Panel(window) is ConfirmPanel, "The notice asks for a backup again.");
+        }),
         ("A hint that is no fault can be left, and Keys still shows it", () =>
         {
             using var window = new TestWindow(make(Invented.Hint, default));

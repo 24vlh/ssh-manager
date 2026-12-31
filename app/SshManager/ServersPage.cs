@@ -19,6 +19,8 @@ internal sealed class ServersPage
     private readonly Button test;
     // While a panel shows the way, its button is the main one.
     private bool isOnTheWay;
+    // What the notice above the list is about now.
+    private Need shown;
 
     public UIElement Content => page;
 
@@ -76,11 +78,12 @@ internal sealed class ServersPage
         notice.Visibility = need is null ? Visibility.Collapsed : Visibility.Visible;
         if (need is { } it)
         {
-            // The same notice stays as it is, so a button keeps the keyboard while something else on the page changes.
+            // The same notice stays as it is, so a button keeps the keyboard while something else on the page changes. What it does follows the desk of now: a key that has got a backup meanwhile needs no second one.
+            shown = it;
             if ((notice.Title, notice.Message) != (it.Title, it.Message))
             {
-                (notice.Outcome, notice.Title, notice.Message, notice.Action) = (it.Outcome, it.Title, it.Message, it.Next.Button());
-                notice.OtherAction = (it.Hint.Length == 0 ? it.Other : new Command(T("Leave it"), () => window.Desk.Leave(it.Hint)))?.Button();
+                (notice.Outcome, notice.Title, notice.Message, notice.Action) = (it.Outcome, it.Title, it.Message, new Command(it.Next.Words, () => shown.Next.Run(notice)).Button());
+                notice.OtherAction = (it.Hint.Length == 0 ? it.Other : new Command(T("Leave it"), () => window.Desk.Leave(shown.Hint)))?.Button();
             }
         }
         else answer.Show(desk.WorksIn.IsEmpty ? Answer.Unknown : Answer.Yes, sentence);

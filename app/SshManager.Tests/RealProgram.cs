@@ -121,7 +121,10 @@ internal sealed class RealProgram : IDisposable
     /// <summary>Press a button, a line, a menu entry or a page by its name.</summary>
     public void Press(string name)
     {
-        var part = Wait(one => (one.Name == name || one.Name.StartsWith(name + " · ", StringComparison.Ordinal)) && (one.Type == ControlType.Button || one.Type == ControlType.Hyperlink || one.Type == ControlType.MenuItem || one.Type == ControlType.TabItem || one.Type == ControlType.SplitButton), $"button “{name}” that can be pressed");
+        // Windows takes the first underline out of the name of a button: "Repair · id_ed25519" is read as "Repair · ided25519".
+        string heard = name.Replace("_", "", StringComparison.Ordinal);
+        bool Fits(string its, string wanted) => its == wanted || its.StartsWith(wanted + " · ", StringComparison.Ordinal);
+        var part = Wait(one => (Fits(one.Name, name) || one.Type == ControlType.Button && Fits(one.Name, heard)) && (one.Type == ControlType.Button || one.Type == ControlType.Hyperlink || one.Type == ControlType.MenuItem || one.Type == ControlType.TabItem || one.Type == ControlType.SplitButton), $"button “{name}” that can be pressed");
         if (Way(part, InvokePattern.Pattern) is InvokePattern press) press.Invoke();
         else if (Way(part, SelectionItemPattern.Pattern) is SelectionItemPattern select) select.Select();
         else if (Way(part, ExpandCollapsePattern.Pattern) is ExpandCollapsePattern open) open.Expand();
@@ -133,8 +136,9 @@ internal sealed class RealProgram : IDisposable
     /// <summary>Press a button of a question. The page behind it can have one with the same name.</summary>
     public void PressInQuestion(string name)
     {
-        var main = MainOne();
-        var question = Windows().First(window => main is null || !window.Equals(main));
+        // Both windows have the name of the program. Only the main one has the settings.
+        PropertyCondition Named(string its) => new(AutomationElement.NameProperty, its);
+        var question = Windows().First(window => window.FindFirst(TreeScope.Descendants, Named(name)) is not null && window.FindFirst(TreeScope.Descendants, Named("Settings")) is null);
         ((InvokePattern)question.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.NameProperty, name), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button))).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
         say("pressed in the question: " + name);
         Thread.Sleep(200);
