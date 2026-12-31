@@ -43,7 +43,7 @@ internal sealed class RealJobs(string folder, string servers)
         (string Name, Action Job)[] all =
         [
             ("first", First), ("found", Found), ("servers", Servers), ("otherkey", OtherKey), ("through", Through), ("otherpc", OtherPc), ("paper", Paper), ("files", Files), ("folders", Folders), ("settings", Settings), ("moved", Moved), ("speed", Speed), ("loose", Loose), ("agent", AgentOfWindows), ("language", Language), ("closed", Closed), ("raised", Raised),
-            ("linux", Linux), ("linuxkeys", LinuxKeys), ("nosystemd", WithoutSystemd), ("idle", Idle), ("windows", WindowsLocks)
+            ("linux", Linux), ("linuxagain", LinuxAgain), ("linuxkeys", LinuxKeys), ("nosystemd", WithoutSystemd), ("idle", Idle), ("windows", WindowsLocks)
         ];
         int failed = 0;
         foreach (var (name, what) in all.Where(one => names.Contains(one.Name)))
@@ -117,7 +117,13 @@ internal sealed class RealJobs(string folder, string servers)
         using (run)
         {
             Task<string> said = run.StandardOutput.ReadToEndAsync(), aside = run.StandardError.ReadToEndAsync();
-            if (!run.WaitForExit(60000)) { run.Kill(true); Say(what + " -> it took too long"); return (-1, "It took too long."); }
+            // Whoever waits this long may wait for an answer in the app, or for something that never comes. What the windows say tells them apart.
+            if (!run.WaitForExit(15000))
+            {
+                Say($"{what} -> still waits. The windows say: {RealProgram.Text()}");
+                try { app.Picture("waits"); } catch (Exception error) when (error is ExternalException or IOException) { }
+            }
+            if (!run.WaitForExit(45000)) { run.Kill(true); Say(what + " -> it took too long"); return (-1, "It took too long."); }
             static string InOneLine(string text) => text.Trim().ReplaceLineEndings(" / ");
             string all = InOneLine(said.Result + aside.Result);
             Say($"{what} -> {run.ExitCode} {all}");
@@ -1019,7 +1025,7 @@ internal sealed class RealJobs(string folder, string servers)
         if (In(name, "id -un").Said.Trim() != "mira") throw new InvalidOperationException($"There is no {name} with the user mira here, so this job tested nothing.");
     }
 
-    private string OwnFiles(string linux) => In(linux, "cat ~/.ssh/config ~/.gitconfig 2>&1 | sha256sum; ls -A ~/.ssh ~/.config/systemd/user 2>/dev/null").Said;
+    private string OwnFiles(string linux) => In(linux, "cat ~/.ssh/config ~/.gitconfig 2>&1 | sha256sum; find ~/.ssh ~/.config/systemd/user -type f ! -name config.before-ssh-manager 2>/dev/null | sort").Said;
 
     private void Linux()
     {
@@ -1099,7 +1105,38 @@ internal sealed class RealJobs(string folder, string servers)
         Thread.Sleep(2000);
         string after = OwnFiles("Ubuntu");
         Must(after == before, $"turned off, everything in Ubuntu is as it was: {before} | {after}");
+        // The first change kept the configuration of the person beside it. This copy stays.
+        Must(In("Ubuntu", "cmp ~/.ssh/config ~/.ssh/config.before-ssh-manager && echo SAME").Said == "SAME", "the copy of the configuration from before is the same, too");
         Must(In("Ubuntu", go).Code != 0, "turned off, Ubuntu gets no key");
+    }
+
+    /// <summary>The app ends and starts again while Ubuntu goes on. The first ssh comes at once, a little later, or while the vault is still locked.</summary>
+    private void LinuxAgain()
+    {
+        HasLinux("Ubuntu");
+        In("Ubuntu", "rm -rf ~/.ssh ~/.config/systemd; mkdir -m 700 ~/.ssh");
+        string at = AddressForLinux, go = $"ssh -o BatchMode=yes -o ConnectTimeout=10 {Accounts.Name}@{at} -p {KeysOnly} echo HERE";
+        NewVault("Home");
+        File.WriteAllText(Listed, PublicOf("Home") + "\n");
+        app.Press("Servers and Git");
+        app.Press("Use them here…");
+        app.Tick("Ubuntu", true);
+        app.Press("Use them here");
+        app.Reads("Your keys work in");
+        Connect($"{Accounts.Name}@{at}:{KeysOnly}");
+        app.Reads("Is this your server?");
+        app.Press("This is my server");
+        HasTerminal("the terminal of Windows is open");
+        RealProgram.Until(() => In("Ubuntu", go).Code == 0, "ssh in Ubuntu doesn't reach the server.", TimeSpan.FromSeconds(60));
+        foreach (int wait in new[] { 0, 0, 0, 3000, 0, 0 })
+        {
+            RealProgram.Kill();
+            In("Ubuntu", go);
+            app.Start();
+            Unlock();
+            Thread.Sleep(wait);
+            Must(In("Ubuntu", go).Code == 0, $"{wait} ms after another start of the app ssh in Ubuntu works again");
+        }
     }
 
     /// <summary>What lies in the ssh folder of a login: rights, owner, name.</summary>

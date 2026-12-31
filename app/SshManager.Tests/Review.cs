@@ -68,7 +68,8 @@ internal static class Review
                         // The library opens the screen, checks it and photographs it as it is left here. The looks before the last one are done meanwhile, in the same open window.
                         int failed = make().Add(name, screen =>
                         {
-                            if (size == "narrow" || Menus.Contains(name)) screen.Window.Height = Math.Min(Menus.Contains(name) ? TallMenu : Tall, SystemParameters.WorkArea.Height - 30);
+                            // The window starts 20 below the top of the screen. The library opens a blank window behind it that extends 30 below it. Both must end above the taskbar.
+                            if (size == "narrow" || Menus.Contains(name)) screen.Window.Height = Math.Min(Menus.Contains(name) ? TallMenu : Tall, SystemParameters.WorkArea.Height - 55);
                             (app.Look, app.Accent) = (together[0].Look, together[0].Colour ?? Colours[0]);
                             open(screen);
                             foreach (var (look, called, colour) in together)
@@ -122,7 +123,9 @@ internal static class Review
         (app.LanguageCode, app.Accent) = ("en", Colours[0]);
         File.WriteAllText(Path.Combine(folder, $"places-{part.Replace('/', '-')}.json"), JsonSerializer.Serialize(shots, Readable));
         // What the set needs to know of the app: what a person can choose, and what the English words of each button are in the other language.
-        File.WriteAllText(Path.Combine(folder, "app.json"), JsonSerializer.Serialize(new { Looks = Offered.Select(look => look.Name), Languages = Lang.Known, Colors = Colours.Select(Called), ColorScreens = InColour, Words = Words() }, Readable));
+        // Every part says the same. Whoever watches the folder takes a file that is written again for a picture that was replaced.
+        string told = Path.Combine(folder, "app.json"), offers = JsonSerializer.Serialize(new { Looks = Offered.Select(look => look.Name), Languages = Lang.Known, Colors = Colours.Select(Called), ColorScreens = InColour, Words = Words() }, Readable);
+        if (!File.Exists(told) || File.ReadAllText(told) != offers) File.WriteAllText(told, offers);
         Lang.Use("en");
         return wrong;
     }

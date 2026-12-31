@@ -115,6 +115,27 @@ public sealed class PcJobTests : DeskTest
     }
 
     [Fact]
+    public async Task Not_now_still_gives_the_key_when_the_vault_was_opened_in_the_window_meanwhile()
+    {
+        var server = Serve("mira");
+        var desk = await Opened("Home");
+        server.Let(desk.PublicLine("Home"));
+        await desk.Change(desk.Now.Pc with { Windows = true });
+        using (var visit = desk.Visit($"mira@127.0.0.1:{server.Port}")) await visit.Trust(((FirstTime)await visit.Go(default)).Key, default);
+        await desk.Settled;
+        desk.Lock();
+        TaskCompletionSource asked = new(TaskCreationOptions.RunContinuationsAsynchronously), notNow = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Person.WhenLocked = () => { asked.TrySetResult(); return notNow.Task; };
+        var ssh = Task.Run(() => Pc.Run(Pc.Ssh!, Folder, "127.0.0.1", "echo", "HERE"));
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.True(await desk.Open(Typed()));
+        Assert.False(ssh.IsCompleted);
+        notNow.SetResult();
+        Assert.Equal((0, "HERE\n"), await ssh);
+        Assert.Single(Person.Asked);
+    }
+
+    [Fact]
     public async Task A_no_counts_for_a_while_and_can_be_taken_back()
     {
         var server = Serve("mira");
