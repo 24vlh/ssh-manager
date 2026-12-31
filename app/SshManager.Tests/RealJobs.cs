@@ -931,6 +931,9 @@ internal sealed class RealJobs(string folder, string servers)
         HasTerminal("the terminal is open");
         app.Press("Settings");
         app.Choose("Language", "Română");
+        // The window is made again and begins on its first page. The vault stays open meanwhile.
+        app.Reads("Caută sau lipește un rând ssh");
+        app.Press("Setări");
         app.Reads("Unde merg cheile tale");
         app.Picture("romanian");
         Must(InTerminal("127.0.0.1").Code == 0, "the keys work on while the window changes its language");
