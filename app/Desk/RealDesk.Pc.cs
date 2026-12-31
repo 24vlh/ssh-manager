@@ -32,10 +32,12 @@ public sealed partial class RealDesk
     public async Task Change(PcNow pc)
     {
         wish = pc;
+        bool signsOther = false;
         await Do(async () =>
         {
             var before = State;
             string signs = pc.SignsWith.Length == 0 ? "" : KeyNamed(Entries, pc.SignsWith).Id;
+            signsOther = signs != Here.SignsWith;
             // Whatever can refuse comes first. From the first thing that is written on, the choice counts.
             if (pc.Git && !before.Git)
             {
@@ -59,7 +61,12 @@ public sealed partial class RealDesk
         }).ConfigureAwait(false);
         bool IsNew(LinuxNow one) => !State.Linux.Contains(one.Name) || State.WayOf(one.Name) != one.Way;
         LinuxNow[] more = [.. pc.Linux.Where(one => one.IsOn && IsNew(one))];
-        if (more.Length == 0 && !State.LinuxToLeave.Any() && linuxTrouble is null) return;
+        if (more.Length == 0 && !State.LinuxToLeave.Any() && linuxTrouble is null)
+        {
+            // What signs the commits counts in every Linux too. Nobody waits for one that doesn't answer.
+            if (signsOther) ApplyLater();
+            return;
+        }
         await DoInLinux(async () =>
         {
             foreach (var one in more)

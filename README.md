@@ -2,7 +2,7 @@
 
 SSH Manager keeps your SSH keys in one encrypted file, the vault, and lets `ssh`, Git and Linux on this PC use them. You open the vault once with its password. After that a login or a signed commit works by itself, and no key lies on the PC for other programs to read. When the vault is locked, its keys open nothing.
 
-**This version is 1.0.0-rc.1, a release candidate that isn't finished yet, so there is no download.** Every function is in it, in English and Romanian. The complete test in Windows is still missing. The [changelog](CHANGELOG.md) says what was tried so far and what was not.
+**This version is 1.0.0-rc.1, a release candidate.** Every function is in it, in English and Romanian. The [changelog](CHANGELOG.md) says how it was tested and what was not tried yet.
 
 ## Open the app
 

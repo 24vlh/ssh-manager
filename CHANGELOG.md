@@ -2,11 +2,7 @@
 
 ## 1.0.0-rc.1
 
-The first release candidate. It isn't finished yet, so there is no download.
-
-**Still missing before the release**
-
-- The complete test in Windows 11, with real servers, real Git, two real Linux systems in WSL, a power cut and a locked PC.
+The first release candidate. Every function is in it.
 
 **What it is**
 
@@ -24,7 +20,10 @@ The first release candidate. It isn't finished yet, so there is no download.
 
 **How it was tested**
 
-On Linux: the engine, and every job of the window with real `ssh`, `sshd` and Git, with keys, accounts and servers that the tests make for themselves. The window with an invented PC runs in Wine, and every screen of it in both languages. What the complete test in Windows shows stands here before the release.
+- In Windows 11, the delivered program for Intel and AMD with real `ssh`, `sshd` and Git: a new vault, the keys and servers that already lay there, a server that asks for a password, a Git server with signed commits, two Linux systems in WSL with keys from the vault and as files, key files without a vault, a backup and its use on another PC, an unprotected stick, five minutes without a person, a locked PC, a second Windows account, the way back to the settings of before, and one power cut while saving.
+- On Windows Server for both processors: the engine, the checks of the window, and starting the delivered program.
+- On Linux: the engine, and every job of the window with real `ssh`, `sshd` and Git. The window runs in Wine at every width and in both languages.
+- Every key, account and server in these tests was made by the tests.
 
 **What to know**
 
@@ -34,4 +33,8 @@ On Linux: the engine, and every job of the window with real `ssh`, `sshd` and Gi
 - A Linux without `systemd` can't use the vault. There `ssh.exe` works, the `ssh` of Windows.
 - The `ssh` inside Git for Windows can't ask the app. Git itself works, because the app gives it the `ssh` of Windows.
 - Not in this version: SSH certificates, keys on a hardware token, Windows Hello, and Pageant for the programs of PuTTY.
-- Not tried yet: a person who works with a screen reader, and a window that moves between two real monitors.
+- Once in about 1,440 starts the window came up with plain grey buttons and another font. Everything worked. Quit it in the menu beside the clock and start it again. The cause is not known yet.
+- While the app writes the configuration of `ssh`, for less than a millisecond, an `ssh` that starts at that moment can end with an error. Start it again.
+- A server and a Git site can have the same address, for example on two ports. The address alone then means the server. For Git take the name of the site from the list, such as `git clone git@ADDRESS-2:NAME/PROJECT.git`. The command that the app shows there still has the address.
+- When a vault is opened whose keys work nowhere on this PC yet, the page that offers it can come some seconds late and closes a panel that you opened meanwhile. Nothing is lost.
+- Not tried yet: the version for ARM in Windows 11, a person who works with a screen reader, a window that moves between two real monitors, and a Linux that begins without `systemd`. A server behind another one, another Git account for a folder, moving the folder and the recovery code on paper were tried on Linux and in Wine only.

@@ -205,6 +205,15 @@ internal sealed class RealJobs(string folder, string servers)
         RealProgram.Until(() => RealProgram.Says(Search) || RealProgram.Says("Use your keys on this PC"), "The vault didn't open.");
     }
 
+    /// <summary>When the keys of the vault work nowhere on this PC, the app asks where they should. That page comes some seconds after the vault is open, and closes a panel that somebody opened in between.</summary>
+    private void UnlockAndLook()
+    {
+        Unlock();
+        app.Reads("Only look into the vault");
+        app.Press("Only look into the vault");
+        app.Reads(Search);
+    }
+
     private static string Clip()
     {
         for (int i = 0; ; i++)
@@ -358,9 +367,9 @@ internal sealed class RealJobs(string folder, string servers)
         Must(!File.Exists(open) && File.Exists(open + ".pub") && File.Exists(closed), "only the open file is gone");
         Must(InTerminal("nas").Code == 0, "ssh still goes there");
         app.Picture("file-gone");
-        // The key with a passphrase that nobody typed yet.
+        // The key with a passphrase that nobody typed yet. Its file lies there as before.
         app.Press("Keys");
-        Must(RealProgram.Says("You type it when you use it"), "the page says that the passphrase is still asked for");
+        app.Reads("Its file here is protected too");
     }
 
     /// <summary>A server that takes a password gets the key. A wrong password changes nothing, and an administrator is asked first.</summary>
@@ -738,10 +747,8 @@ internal sealed class RealJobs(string folder, string servers)
         app.Escape();
         RealProgram.Kill();
         app.Start();
-        Unlock();
-        // The keys work nowhere on this PC, so the app offers it again. That page has a box for Windows too, so it has to go before the settings are read.
-        app.Reads("Only look into the vault");
-        app.Press("Only look into the vault");
+        // The page that comes has a box for Windows too, so it has to go before the settings are read.
+        UnlockAndLook();
         app.Press("Settings");
         Must(!RealProgram.IsTicked("Windows") && RealProgram.Chosen("After a time without me") == "5 minutes", "the settings are the same after a restart");
         app.Escape();
@@ -1043,7 +1050,7 @@ internal sealed class RealJobs(string folder, string servers)
         app.Choose("Sign my commits", "With the key Home");
         app.Picture("settings");
         app.Escape();
-        RealProgram.Until(() => In("Ubuntu", "head -1 ~/.ssh/config; grep -c ssh-manager ~/.gitconfig").Said.StartsWith("Include", StringComparison.Ordinal), "ssh in Ubuntu doesn't read the servers of the app.", TimeSpan.FromSeconds(60));
+        RealProgram.Until(() => In("Ubuntu", "head -1 ~/.ssh/config; grep -q ssh-manager ~/.gitconfig && echo AND GIT").Said is var said && said.StartsWith("Include", StringComparison.Ordinal) && said.Contains("AND GIT", StringComparison.Ordinal), "ssh and Git in Ubuntu don't read what the app wrote.", TimeSpan.FromSeconds(60));
 
         string go = $"ssh -o BatchMode=yes -o ConnectTimeout=10 {login}@{at} -p {KeysOnly} echo HERE";
         Must(In("Ubuntu", go) is { Code: 0 } first && first.Said.Contains("HERE", StringComparison.Ordinal), "ssh in Ubuntu goes to the server with the key of the vault, without a question");
@@ -1054,7 +1061,8 @@ internal sealed class RealJobs(string folder, string servers)
             Say($"one login from Ubuntu took {time.ElapsedMilliseconds} ms");
         }
         Must(In("Ubuntu", "ls ~/.ssh | grep -c id_; find / -xdev -name 'id_ed25519' 2>/dev/null | wc -l").Said is "0 / 0", "no key lies in Ubuntu");
-        Must(In("Ubuntu", $"cd && git clone git@{at}:shop.git").Code == 0, "Git in Ubuntu gets the project");
+        // The server and the site have the same address on two ports. The address alone means the first of them, so the app has given the site a name of its own.
+        Must(In("Ubuntu", $"cd && git clone git@{at}-2:shop.git").Code == 0, "Git in Ubuntu gets the project");
         var start = new ProcessStartInfo("wsl.exe", ["-d", "Ubuntu", "--exec", "bash", "-c", "cd ~/shop && date > l.txt && git add . && git commit -m linux && git push origin HEAD && git log --show-signature -1"]) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
         var commit = Process.Start(start)!;
         commit.StandardInput.Close();
@@ -1202,7 +1210,7 @@ internal sealed class RealJobs(string folder, string servers)
         RealProgram.Kill();
         Must(Twice().EndsWith("asked 2", StringComparison.Ordinal), "this way works without the app");
         app.Start();
-        Unlock();
+        UnlockAndLook();
 
         // ssh asks once, until this Linux stops.
         Way("Ubuntu", "mira", "ssh asks once, until this Linux stops");
@@ -1214,7 +1222,7 @@ internal sealed class RealJobs(string folder, string servers)
         Runs("wsl.exe", Work, "--terminate", "Ubuntu");
         Must(As("Ubuntu", "mira", "ssh -o BatchMode=yes " + named).Code != 0, "after a restart of this Linux the key is closed again");
         Must(Twice().EndsWith("asked 1", StringComparison.Ordinal), "and ssh asks once more");
-        Unlock();
+        UnlockAndLook();
 
         // Does it get in? One that does and one that doesn't.
         app.Press("On this PC");
@@ -1275,7 +1283,7 @@ internal sealed class RealJobs(string folder, string servers)
         string rest = As("CentOS", "root", "sha256sum ~/.ssh/id_ed25519* 2>/dev/null").Said;
         Must(rest.Length == 0 || rest == stranger || !rest.Contains(" /root/.ssh/id_ed25519 ", StringComparison.Ordinal), $"after the end in the middle no half key lies there: {rest}");
         app.Start();
-        Unlock();
+        UnlockAndLook();
         app.Press("Keys");
         Must(RealProgram.Says("Root key") && RealProgram.Says("Home"), "every key is still in the vault");
         foreach (string linux in new[] { "Ubuntu", "CentOS" }) foreach (string who in new[] { "mira", "root" }) As(linux, who, clean);

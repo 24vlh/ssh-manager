@@ -367,6 +367,34 @@ public sealed class PcJobTests : DeskTest
         Assert.Empty(desk.Now.WorksIn);
     }
 
+    /// <summary>Whoever chooses the key for commits expects it everywhere at once, not only after some other change.</summary>
+    [Fact]
+    public async Task A_Linux_follows_when_another_key_or_none_signs_the_commits()
+    {
+        HaveLinux("Ubuntu");
+        var desk = await Opened("Home", "Work");
+        await desk.Change(desk.Now.Pc with { Windows = true, Linux = [new("Ubuntu", true)] });
+        string git = Path.Combine(LinuxHome, ".ssh", "jsy-ssh-manager", "git"), allowed = Path.Combine(LinuxHome, ".ssh", "jsy-ssh-manager", "allowed_signers");
+        string KeyOf(string name) => desk.PublicLine(name).Split(' ')[1];
+        Assert.False(File.Exists(git));
+        foreach (string name in new[] { "Home", "Work" })
+        {
+            await desk.Change(desk.Now.Pc with { SignsWith = name });
+            await desk.Settled;
+            Assert.Contains("gpgSign = true", await File.ReadAllTextAsync(git, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+            Assert.Contains(KeyOf(name), await File.ReadAllTextAsync(allowed, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        }
+        // What only this PC needs to know starts nothing there.
+        int before = Pc.Ran.Count;
+        await desk.Change(desk.Now.Pc with { LockAfter = 5 });
+        await desk.Settled;
+        Assert.Equal(before, Pc.Ran.Count);
+        await desk.Change(desk.Now.Pc with { SignsWith = "" });
+        await desk.Settled;
+        Assert.False(File.Exists(git) && (await File.ReadAllTextAsync(git, TestContext.Current.CancellationToken)).Contains("gpgSign = true", StringComparison.Ordinal));
+        Assert.Equal("", desk.Now.Trouble);
+    }
+
     /// <summary>A real ssh-agent stands for the one of Windows. Both speak the same language.</summary>
     [Fact]
     public async Task Only_keys_of_the_vault_go_out_of_the_agent_of_Windows()
