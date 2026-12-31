@@ -92,7 +92,8 @@ internal sealed class RealJobs(string folder, string servers)
     {
         RealProgram.Kill();
         End();
-        foreach (string gone in new[] { Path.Combine(place, "Data"), SshFolder }) if (Directory.Exists(gone)) Directory.Delete(gone, true);
+        // What a run before has left here would stop this one before it comes to what it looks for.
+        foreach (string gone in new[] { Path.Combine(place, "Data"), SshFolder, Work }) if (Directory.Exists(gone)) Directory.Delete(gone, true);
         foreach (string file in Directory.GetFiles(Documents, "*.sshvault*").Append(GitFile)) File.Delete(file);
         using (var run = Registry.CurrentUser.CreateSubKey(Run)) run.DeleteValue("SSH Manager", false);
         foreach (string list in new[] { "listed", "authorized_keys" }) File.WriteAllText(Path.Combine(servers, list), "");
@@ -641,6 +642,8 @@ internal sealed class RealJobs(string folder, string servers)
             app.Press("Choose another place");
             Thread.Sleep(1000);
             Must(Directory.GetFiles(to).Length == 0, "after a no nothing lies on the stick");
+            // The panel has forgotten the password meanwhile, and it says so.
+            app.Type("Password of the vault My keys", Words);
             app.Press("Save the key there");
             app.Press("Write it there all the same");
             RealProgram.Until(() => Directory.GetFiles(to).Length == 2, "After a yes the files are missing on the stick.");
@@ -857,10 +860,12 @@ internal sealed class RealJobs(string folder, string servers)
         // The panel of a file with a fault offers the repair. The rest lies in its menu.
         app.Press("More for twin");
         app.Press("Compare it…");
+        app.Open("With");
         app.Press("Another file…");
         app.File(nas);
         app.Reads("It is the same key");
         app.Picture("same");
+        app.Open("With");
         app.Press("Another file…");
         app.File(other);
         app.Reads("These are two different keys");

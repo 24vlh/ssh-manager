@@ -37,7 +37,22 @@ internal sealed class RealProgram : IDisposable
         long time = watch.ElapsedMilliseconds;
         if (MainOne() is null) throw new InvalidOperationException("The program ended before its window was there.");
         say($"started after {time} ms, memory {Memory()}");
+        HasItsLook();
         return time;
+    }
+
+    /// <summary>A window without the styles of the library shows the grey buttons of Windows. It still does everything, so nothing but its picture tells. This grey stands nowhere in the look of the app.</summary>
+    private void HasItsLook()
+    {
+        if (MainOne() is null) return;
+        Thread.Sleep(400);
+        var screen = Shot();
+        var dots = new int[screen.PixelWidth * screen.PixelHeight];
+        new FormatConvertedBitmap(screen, System.Windows.Media.PixelFormats.Bgra32, null, 0).CopyPixels(dots, screen.PixelWidth * 4, 0);
+        int grey = dots.Count(dot => (dot & 0xFFFFFF) == 0xDDDDDD);
+        if (grey < 1500) return;
+        Picture("without-its-look");
+        throw new InvalidOperationException($"The window came without its look: {grey} dots have the grey of a plain button of Windows.");
     }
 
     public static string Memory() => string.Join(" + ", Running.Select(one => $"{one.WorkingSet64 / 1048576} MB"));
@@ -148,20 +163,46 @@ internal sealed class RealProgram : IDisposable
         Thread.Sleep(150);
     }
 
-    /// <summary>Open a list and take one line of it with Enter, as somebody does with the keyboard.</summary>
-    public void Choose(string list, string item)
+    /// <summary>Open a list and leave it open. A command can stand below its lines.</summary>
+    public void Open(string list)
     {
         ToFront();
-        ((ExpandCollapsePattern)Wait(one => one.Name == list && one.Type == ControlType.ComboBox, $"list “{list}”").GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
-        Wait(one => one.Name == item && one.Type == ControlType.ListItem, $"line “{item}” in the list “{list}”").SetFocus();
-        Thread.Sleep(200);
-        Key(0x0D);
-        say("chose: " + item);
+        ((ExpandCollapsePattern)List(list).GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
+        say("opened: " + list);
         Thread.Sleep(200);
     }
 
+    /// <summary>
+    /// Open a list, go to one line of it with the arrow keys and take it with Enter, as somebody does with the keyboard. A line that only gets the focus isn't enough: a list of Windows then takes
+    /// the line that was chosen before. The test goes on only when the list shows the new choice.
+    /// </summary>
+    public void Choose(string list, string item)
+    {
+        Open(list);
+        var line = Wait(one => one.Name == item && one.Type == ControlType.ListItem, $"line “{item}” in the list “{list}”");
+        bool isThere() => Safe(() => line.Current.HasKeyboardFocus, false);
+        Key(0x24);
+        Thread.Sleep(100);
+        for (int i = 0; i < 60 && !isThere(); i++)
+        {
+            Key(0x28);
+            Thread.Sleep(60);
+        }
+        if (!isThere()) throw new InvalidOperationException($"The arrow keys don't lead to “{item}” in the list “{list}”.");
+        Key(0x0D);
+        say("chose: " + item);
+        // A new language gives the list itself another name.
+        Until(() => Lists(list).All(one => Shown(one) == item), () => $"The list “{list}” doesn't take “{item}”. It shows “{string.Join("”, “", Lists(list).Select(Shown))}”.");
+        Thread.Sleep(200);
+    }
+
+    private static AutomationElement List(string name) => Wait(one => one.Name == name && one.Type == ControlType.ComboBox, $"list “{name}”");
+    private static AutomationElement[] Lists(string name) => [.. Parts().Where(one => one.Name == name && one.Type == ControlType.ComboBox).Select(one => one.Element)];
+    /// <summary>A list of Windows says its chosen line, and one of the library its value.</summary>
+    private static string Shown(AutomationElement list) => Safe(() => Way(list, SelectionPattern.Pattern) is SelectionPattern lines ? lines.Current.GetSelection().Single().Current.Name : ((ValuePattern)list.GetCurrentPattern(ValuePattern.Pattern)).Current.Value, "").Replace('\u00a0', ' ');
+
     /// <summary>What a list shows as chosen.</summary>
-    public static string Chosen(string list) => ((SelectionPattern)Wait(one => one.Name == list && one.Type == ControlType.ComboBox, $"list “{list}”").GetCurrentPattern(SelectionPattern.Pattern)).Current.GetSelection().Single().Current.Name.Replace('\u00a0', ' ');
+    public static string Chosen(string list) => Shown(List(list));
 
     public static bool IsTicked(string name) => ((TogglePattern)Wait(one => one.Name == name && Way(one.Element, TogglePattern.Pattern) is not null, $"box “{name}”").GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState == ToggleState.On;
 
@@ -211,15 +252,20 @@ internal sealed class RealProgram : IDisposable
     /// <summary>What the screen shows, for whoever reads the results.</summary>
     public void Picture(string name)
     {
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(Shot()));
+        using var file = System.IO.File.Create(Path.Combine(pictures, $"{++number:00}-{name}.png"));
+        encoder.Save(file);
+    }
+
+    private static BitmapSource Shot()
+    {
         int width = GetSystemMetrics(0), height = GetSystemMetrics(1);
         nint screen = GetDC(0), copy = CreateCompatibleDC(screen), bitmap = CreateCompatibleBitmap(screen, width, height), old = SelectObject(copy, bitmap);
         try
         {
             BitBlt(copy, 0, 0, width, height, screen, 0, 0, 0x00CC0020);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(Imaging.CreateBitmapSourceFromHBitmap(bitmap, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions())));
-            using var file = System.IO.File.Create(Path.Combine(pictures, $"{++number:00}-{name}.png"));
-            encoder.Save(file);
+            return Imaging.CreateBitmapSourceFromHBitmap(bitmap, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
         }
         finally
         {
