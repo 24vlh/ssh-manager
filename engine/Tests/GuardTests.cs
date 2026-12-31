@@ -11,7 +11,8 @@ public sealed partial class GuardTests : Samples
     private const string Before = "Host *\n  ServerAliveInterval 30\n";
     private readonly string ssh;
     private readonly StringBuilder said = new();
-    private readonly List<Process> started = [];
+    /// <summary>Each program, and its two streams. In Windows the guarded one is a second program that writes into the same streams, so they end only when both have ended.</summary>
+    private readonly List<(Process Own, CountdownEvent Open)> started = [];
 
     public GuardTests()
     {
@@ -60,8 +61,13 @@ public sealed partial class GuardTests : Samples
         start.Environment["SSHM_SSH_FOLDER"] = ssh;
         var program = Process.Start(start)!;
         // A handle of its own, because the test closes the one that it gets.
-        started.Add(Process.GetProcessById(program.Id));
-        void Hear(string? line) { lock (said) said.AppendLine(line); }
+        var open = new CountdownEvent(2);
+        started.Add((Process.GetProcessById(program.Id), open));
+        void Hear(string? line)
+        {
+            if (line is null) { open.Signal(); return; }
+            lock (said) said.AppendLine(line);
+        }
         program.OutputDataReceived += (_, line) => Hear(line.Data);
         program.ErrorDataReceived += (_, line) => Hear(line.Data);
         program.BeginOutputReadLine();
@@ -81,13 +87,26 @@ public sealed partial class GuardTests : Samples
     /// <summary>A test that fails halfway leaves nothing running.</summary>
     protected override void End()
     {
-        foreach (var program in started)
+        foreach (var (program, open) in started)
             using (program)
+            {
                 if (!program.HasExited)
                 {
                     program.Kill(true);
                     program.WaitForExit();
                 }
+                // The second one takes its files back before it ends. The folder goes only after that.
+                if (open.Wait(TimeSpan.FromSeconds(10))) open.Dispose();
+            }
+    }
+
+    /// <summary>The program was ended from outside. The configuration is read when the second one has ended too, because Windows refuses a file while it is being replaced.</summary>
+    private void Ended(Process program)
+    {
+        Assert.True(program.WaitForExit(10000));
+        var open = started.Single(one => one.Own.Id == program.Id).Open;
+        Wait(() => open.IsSet, "nothing of the program runs any more", 10);
+        Assert.Equal(Before, Config);
     }
 
     /// <summary>End it as the system does it at sign-out, or on Windows as the Task Manager does it.</summary>
@@ -133,8 +152,7 @@ public sealed partial class GuardTests : Samples
         Assert.Contains(all, id => !HasDoor(id));
         if (!OperatingSystem.IsWindows()) Assert.Empty(Directory.GetFiles(Path.GetTempPath(), $"*-{program.Id}-*"));
         End(program);
-        Assert.True(program.WaitForExit(10000));
-        Wait(() => Config == Before, "the configuration is as before", 10);
+        Ended(program);
     }
 
     [Fact]
@@ -184,8 +202,7 @@ public sealed partial class GuardTests : Samples
         lock (said) said.Clear();
         using var next = Serve();
         End(next);
-        Assert.True(next.WaitForExit(10000));
-        Wait(() => Config == Before, "the configuration is as before", 10);
+        Ended(next);
     }
 
     private static bool CanOpen(int id, uint right)
