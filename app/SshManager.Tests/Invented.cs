@@ -104,6 +104,8 @@ internal sealed partial class Invented : IDesk
 
     private static readonly ImmutableArray<(string Name, bool IsKey)> Removed = [("Studio", true), ("printer-room", false)];
     private static DateTime Day(int days) => DateTime.Today.AddDays(days);
+    // What happens in front of the person happens at this minute. With the real one no two pictures of a screen would be the same.
+    private static DateTime Moment => At(0, 10, 30);
     private static DateTime At(int days, int hour, int minute) => Day(days).AddHours(hour).AddMinutes(minute);
 
     /// <summary>The fields for a folder ask this computer and never the one on which the checks run. So they say the same everywhere.</summary>
@@ -204,7 +206,7 @@ internal sealed partial class Invented : IDesk
     }
 
     public void Use(GitSite site, string key, string account) =>
-        Set(Now with { Places = Now.Places.RemoveAll(place => place.Name == site.Name).Add(new(site.Name, site.Name, account, key, PlaceState.Works, DateTime.Now, $"git clone git@{site.Address}:{account}/notes.git", IsGit: true) { SiteAddress = site.Address }) });
+        Set(Now with { Places = Now.Places.RemoveAll(place => place.Name == site.Name).Add(new(site.Name, site.Name, account, key, PlaceState.Works, Moment, $"git clone git@{site.Address}:{account}/notes.git", IsGit: true) { SiteAddress = site.Address }) });
 
     // ---- Keys
 
@@ -354,7 +356,7 @@ internal sealed partial class Invented : IDesk
     {
         await Work();
         if (Text(now) != Password) return (false, null);
-        Set(Now with { Vault = Now.Vault! with { PasswordSince = DateTime.Now, Code = null, OldBackups = Now.Vault.Backup is null ? [] : Older, OnlyInOldBackups = Removed } });
+        Set(Now with { Vault = Now.Vault! with { PasswordSince = Moment, Code = null, OldBackups = Now.Vault.Backup is null ? [] : Older, OnlyInOldBackups = Removed } });
         return (true, withCode ? CodeNumber(3) : null);
     }
 
@@ -385,7 +387,7 @@ internal sealed partial class Invented : IDesk
     {
         await Work();
         if (Now.Vault!.Backup is { IsAway: true } away && away.Folder == folder) throw new DeskProblem(T("The drive of the backup isn't connected. Connect it, and back up again."));
-        Set(Now with { Keys = [.. Now.Keys.Select(key => key with { IsInBackup = true })], Vault = Now.Vault! with { Backup = new(folder, DateTime.Now, byItself) } });
+        Set(Now with { Keys = [.. Now.Keys.Select(key => key with { IsInBackup = true })], Vault = Now.Vault! with { Backup = new(folder, Moment, byItself) } });
     }
 
     public async Task DeleteOldBackups()
@@ -506,7 +508,7 @@ internal sealed partial class Invented : IDesk
         {
             await Task.Delay(desk.Pace, stop);
             if (place is { State: PlaceState.Stopped }) return new OtherServerKey(place, Before, Day(-120), Since);
-            if (place is not null) return new Arrived(Keep(place with { State = PlaceState.Works, Used = DateTime.Now }));
+            if (place is not null) return new Arrived(Keep(place with { State = PlaceState.Works, Used = Moment }));
             if (typed.Address == Behind) throw new DeskProblem(T("The way goes through {0}, and nobody has compared its server key yet. Connect to {0} first.", "nas"));
             if (typed.Address == Shut) return new ClosedAtOnce(Shut, "The connection was closed before an SSH identification string was received.");
             return typed.Address == Silent ? new NoAnswer(Silent, T("No answer."), $"connect to {Silent} port 22: Connection timed out") : new FirstTime(typed.Address, First, typed.NotUsed);
@@ -529,7 +531,7 @@ internal sealed partial class Invented : IDesk
         public async Task<VisitStep> TryKey(string key, CancellationToken stop)
         {
             await Task.Delay(desk.Pace, stop);
-            return typed.Address == KnowsWork && key == "Work" ? new Arrived(Keep(Made(key, typed.Address, PlaceState.Works, DateTime.Now))) : new NoKeyFits(typed.Address, Login, [key], typed.Address != NoPasswords, typed.Address);
+            return typed.Address == KnowsWork && key == "Work" ? new Arrived(Keep(Made(key, typed.Address, PlaceState.Works, Moment))) : new NoKeyFits(typed.Address, Login, [key], typed.Address != NoPasswords, typed.Address);
         }
 
         private Place Made(string key, string name, PlaceState state, DateTime? used) => new(name, name, Login + "@" + typed.Address, key, state, used, "ssh " + name) { Trusted = (First, DateTime.Today) };
@@ -538,7 +540,7 @@ internal sealed partial class Invented : IDesk
         {
             await Task.Delay(desk.Pace, stop);
             if (Text(password) != Password) return null;
-            agreed = place is null ? Made(key, name, PlaceState.Works, DateTime.Now) : place with { Key = key, Name = name, State = PlaceState.Works, Used = DateTime.Now, Trusted = (renewed!, DateTime.Today) };
+            agreed = place is null ? Made(key, name, PlaceState.Works, Moment) : place with { Key = key, Name = name, State = PlaceState.Works, Used = Moment, Trusted = (renewed!, DateTime.Today) };
             return typed.Address == OnWindows ? new OpensMore(typed.Address, Login, key) : new Arrived(Keep(agreed));
         }
 
