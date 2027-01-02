@@ -99,6 +99,8 @@ internal static partial class Spoken
     {
         [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(nint window, System.Text.StringBuilder name, int size);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(nint window, System.Text.StringBuilder title, int size);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out int program);
         private static readonly System.ComponentModel.DependencyPropertyDescriptor IsOpen = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(ContextMenu.IsOpenProperty, typeof(ContextMenu));
         private static MenuWatch? now;
         private readonly List<ContextMenu> menus = [];
@@ -112,9 +114,16 @@ internal static partial class Spoken
 
         public static string Called(nint window)
         {
-            var name = new System.Text.StringBuilder(100);
+            if (window == 0) return "no window";
+            System.Text.StringBuilder name = new(100), title = new(200);
             _ = GetClassName(window, name, name.Capacity);
-            return name.ToString();
+            _ = GetWindowText(window, title, title.Capacity);
+            _ = GetWindowThreadProcessId(window, out int id);
+            string program;
+            // The program can end between the two questions, and one of Windows itself doesn't always answer.
+            try { using var its = System.Diagnostics.Process.GetProcessById(id); program = its.ProcessName; }
+            catch (Exception error) when (error is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { program = "a program that is gone"; }
+            return $"{name} of {program} ({id}), \"{title}\"";
         }
 
         private void Follow(ContextMenu menu)
