@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 
 namespace SshManager.Window.Tests;
 
@@ -385,6 +386,32 @@ public sealed class PcJobTests : DeskTest
         await desk.Change(desk.Now.Pc with { Linux = [new("Ubuntu", false)] });
         Assert.False(File.Exists(config));
         Assert.Empty(desk.Now.WorksIn);
+    }
+
+    /// <summary>Windows needs no Git for this. Each answer of the Linux becomes the right words.</summary>
+    [Fact]
+    public async Task A_trial_in_a_Linux_says_how_its_own_Git_signs()
+    {
+        HaveLinux("Ubuntu");
+        var desk = await Opened("Home", "Work");
+        Assert.Contains("Switch it on first", await Refused(() => desk.TrySigning("", default, "Ubuntu")), StringComparison.Ordinal);
+        await desk.Change(desk.Now.Pc with { Linux = [new("Ubuntu", true)] });
+        Assert.Contains("Choose a key", await Refused(() => desk.TrySigning("", default, "Ubuntu")), StringComparison.Ordinal);
+        await desk.Change(desk.Now.Pc with { SignsWith = "Home" });
+        string Print(string name) => desk.Now.Keys.Single(key => key.Name == name).Fingerprint;
+        string said = $"made\nG\n{Print("Home")}\nMira North\nmira@example.com\n";
+        int code = 0;
+        var works = Pc.Linux;
+        Pc.Linux = (who, script) => Encoding.UTF8.GetString(script).Contains("A trial of SSH Manager", StringComparison.Ordinal) ? (code, Encoding.UTF8.GetBytes(said)) : works(who, script);
+        Assert.Equal(new("Mira North", "mira@example.com", "Home"), await desk.TrySigning("", default, "Ubuntu"));
+        foreach (var (answer, words) in new[] { ($"made\nG\n{Print("Work")}\nMira\nm@example.com\n", "another key: Work"), ("made\nN\n\nMira\nm@example.com\n", "without a signature"), ($"made\nU\n{Print("Home")}\nMira\nm@example.com\n", "count the signature as yours"),
+            ("none\n", "isn't installed in Ubuntu"), ("nobody\n", "your email address"), ("old\n", "2.34"), ("failed\nerror: no key\n", "error: no key") })
+        {
+            said = answer;
+            Assert.Contains(words, await Refused(() => desk.TrySigning("", default, "Ubuntu")), StringComparison.Ordinal);
+        }
+        code = 1;
+        Assert.NotEmpty(await Refused(() => desk.TrySigning("", default, "Ubuntu")));
     }
 
     /// <summary>Whoever chooses the key for commits expects it everywhere at once, not only after some other change.</summary>

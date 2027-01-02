@@ -75,6 +75,8 @@ internal sealed partial class Invented : IDesk
         }
     }
 
+    /// <summary>Nothing of Git is switched on yet.</summary>
+    public static Desk GitOff => Usual with { Pc = Pc with { Git = false, SignsWith = "", Linux = [new("Ubuntu", false), Pc.Linux[1]] } };
     public static Desk Locked => Usual with { IsOpen = false };
     public static Desk NoCode => Locked with { Vault = Usual.Vault! with { Code = null } };
     public static Desk Fresh => Usual with { Keys = [], Places = [], Pc = Pc with { SignsWith = "", Linux = [new("Ubuntu", false), Pc.Linux[1]] }, Vault = Usual.Vault! with { Code = null, KeptPassphrases = [], Backup = null, PasswordSince = DateTime.Today, Others = [] } };
@@ -183,12 +185,15 @@ internal sealed partial class Invented : IDesk
     /// <summary>The vault is open already, and the desk still looks at the rest of this PC until this is over.</summary>
     public TaskCompletionSource? StillLooks { get; set; }
     public List<string> Tried { get; } = [];
+    /// <summary>In this Linux Git can't sign.</summary>
+    public string UnsignedIn { get; set; } = "";
 
-    public async Task<SignedNow> TrySigning(string folder, CancellationToken stop)
+    public async Task<SignedNow> TrySigning(string folder, CancellationToken stop, string linux = "")
     {
-        Tried.Add(folder);
+        Tried.Add(folder + linux);
         await Work(stop);
         if (Unsigned is { } why) throw new DeskProblem(why);
+        if (linux.Length > 0 && UnsignedIn == linux) throw new DeskProblem(T("Git isn't installed in {0}.", new LinuxNow(linux, true).Shown));
         var own = Now.Places.SelectMany(place => place.Folders).FirstOrDefault(one => one.Folder == folder);
         return own is null ? new("Mira North", "mira@example.com", Now.Pc.SignsWith) : new(own.Name, own.Address, own.Key);
     }

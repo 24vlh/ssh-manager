@@ -189,6 +189,18 @@ public sealed class LinuxTests : Samples
         Assert.Contains("Good \"git\" signature", Git("verify-commit", "-v", "HEAD"));
         Assert.Contains(key.Public.Fingerprint, Git("log", "-1", "--show-signature"));
         Assert.All(IO.ReadAllLines(File("ways")), way => Assert.Equal($"/run/user/{facts.User}/jsy-ssh-manager.sock", way));
+        // The trial says what Git says, leaves nothing behind and doesn't touch the repository of the person.
+        string first = Git("rev-parse", "HEAD");
+        Assert.Equal((0, $"made\nG\n{key.Public.Fingerprint}\nMira\nmira@example.com\n"), Run("export TMPDIR='" + Folder + "'\n" + LinuxSetup.TrySigning()));
+        Assert.Empty(Directory.GetDirectories(Folder, "ssh-manager-trial-*"));
+        Assert.Equal(first, Git("rev-parse", "HEAD"));
+        string settings = IO.ReadAllText(Path.Combine(Home, ".gitconfig"));
+        IO.WriteAllText(Path.Combine(Home, ".gitconfig"), settings.Replace("\temail = mira@example.com\n", "", StringComparison.Ordinal));
+        Assert.Equal((0, "nobody\n"), Run(LinuxSetup.TrySigning()));
+        IO.WriteAllText(Path.Combine(Home, ".gitconfig"), settings);
+        IO.Move(File("private"), File("hidden"));
+        Assert.StartsWith("failed\n", Run(LinuxSetup.TrySigning()).Said, StringComparison.Ordinal);
+        IO.Move(File("hidden"), File("private"));
         // The person doesn't want signatures any more, and the servers stay.
         Assert.Equal(0, Run(LinuxSetup.TurnOn(Look(), "Ubuntu", vault.Entries)).Code);
         Assert.Equal(before, IO.ReadAllText(Path.Combine(Home, ".gitconfig")));

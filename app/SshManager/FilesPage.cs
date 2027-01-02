@@ -88,6 +88,7 @@ internal sealed class FilesPage
             new Command(T("Compare it…"), () => { window.Open(FilePanels.Compare(window, new(file.Name, file.Kind, file.Fingerprint, file.Comment), window.Panel)); }, "compare") { Off = file.Fingerprint.Length == 0 ? T("First check its passphrase") : null },
             new Command(T("Check it…"), () => FilePanels.Check(window, file), "key") { IsHidden = file.IsPublicOnly },
             new Command(T("Take it into the vault…"), () => FilePanels.TakeIn(window, file), "vault") { IsHidden = file.IsPublicOnly, Off = !isOpen ? T("No vault is open") : file.InVault is { Length: > 0 } name ? T("Your vault has it, as {0}", name) : null },
+            .. GitUse.Commands(window, file, isOpen),
             new Command(T("Repair it…"), () => FilePanels.Repair(window, file), "pathRepair") { IsHidden = file.Trouble.IsEmpty || !file.CanBeRepaired },
             null!,
             new Command(T("Delete…"), () => FilePanels.Delete(window, file), "delete", "Delete") { IsDanger = true, IsHidden = file.IsPublicOnly }

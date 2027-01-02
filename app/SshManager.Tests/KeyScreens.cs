@@ -303,6 +303,34 @@ internal static class KeyScreens
                 main.ClosePanel();
             }
         }),
+        ("One way leads from a key to Git in Windows and in every Linux that is on", () =>
+        {
+            using var window = new TestWindow(make(Invented.Usual, default));
+            var main = (MainWindow)window.Window;
+            var desk = Reached.Behind(main.Desk);
+            string[] wanted = [.. main.Desk.Now.Pc.Git ? [""] : Array.Empty<string>(), .. main.Desk.Now.Pc.Linux.Where(one => one.IsOn).Select(one => one.Name)];
+            Check(wanted.Length > 1, "The invented PC has no Linux that is on.");
+            main.Open(GitUse.Make(main, KeyOf(main, "Work"), true));
+            window.Render();
+            window.Invoke("Save and try it");
+            window.Until(() => Panel(window)?.Title == "Git uses the key Work", "Nobody said that it works.");
+            Equal("Work", main.Desk.Now.Pc.SignsWith, "Another key signs");
+            Equal(string.Join(",", wanted), string.Join(",", desk.Tried), "Not every Git was tried");
+            // One place that can't sign is named, and the others still count.
+            desk.UnsignedIn = wanted[1];
+            main.Open(GitUse.Make(main, KeyOf(main, "GitHub"), true));
+            window.Render();
+            window.Invoke("Save and try it");
+            window.Until(() => Panel(window)?.Title == "Git uses the key GitHub", "The place that fails hid the others.");
+            Check(Says(window, "Git isn't installed in"), "Nobody said where it fails.");
+            // When nothing signs, the page stays and says why.
+            desk.Unsigned = "Git made the commit without a signature.";
+            main.Open(GitUse.Make(main, KeyOf(main, "Work"), true));
+            window.Render();
+            window.Invoke("Save and try it");
+            window.Until(() => Says(window, "Git doesn't use it as you want yet"), "Nobody said that nothing signs.");
+            Check(Panel(window)?.Title == "Use the key Work with Git", "The page closed although nothing signs.");
+        }),
         ("A new key keeps the comment that was typed", () =>
         {
             using var window = new TestWindow(make(Invented.Usual, default));

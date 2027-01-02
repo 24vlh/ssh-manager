@@ -241,6 +241,28 @@ public static partial class LinuxSetup
             """).ToString();
     }
 
+    /// <summary>
+    /// The script with which the Git of this Linux makes a commit in a small repository that goes away again. Nothing on its command line changes how it signs.
+    /// It says "none" without Git, "nobody" when Git doesn't know the person, "old" when our way to sign isn't there, "failed" and the last words of Git, or "made" and the
+    /// sign, the key, the name and the address of the commit.
+    /// </summary>
+    public static string TrySigning() => Begin + """
+        unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+        command -v git > /dev/null 2>&1 || { echo none; exit 0; }
+        at=$(mktemp -d "${TMPDIR:-/tmp}/ssh-manager-trial-XXXXXX")
+        trap 'rm -rf "$at"' EXIT
+        trap 'exit 1' HUP INT TERM
+        cd "$at"
+        failed() { echo failed; tail -n 1 said; exit 0; }
+        git init -q --template= < /dev/null > said 2>&1 || failed
+        [ -n "$(git config user.email 2> /dev/null)" ] || { echo nobody; exit 0; }
+        [ -f "$dir/sign" ] || { echo old; exit 0; }
+        git -c core.hooksPath=.git/none commit -q --allow-empty -m 'A trial of SSH Manager' < /dev/null > said 2>&1 || failed
+        echo made
+        git log -1 --format='%G?%n%GF%n%an%n%ae' < /dev/null 2> /dev/null
+
+        """;
+
     // Git reads our settings after its own, from a file of ours. So nothing of the person is replaced, and without the line everything is as before. The condition is true in every
     // repository. It is there because Git puts a new kind of section at the end, where it counts, and a plain "include" into the one that the person may have further up.
     private const string GitLine = "'includeIf.gitdir:/.path'";

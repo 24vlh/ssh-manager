@@ -66,6 +66,7 @@ internal sealed class KeysPage
         new Command(T("Copy the public key"), () => { Clipboard.SetText(window.Desk.PublicLine(key.Name)); }, "copy", "Ctrl+C"),
         new Command(T("Compare it…"), () => { window.Open(FilePanels.Compare(window, new(key.Name, key.Kind, key.Fingerprint, key.Comment), window.Panel)); }, "compare") { IsHidden = key.Fingerprint.Length == 0 },
         new Command(T("Check that it works"), () => KeyPanels.Check(window, key), "signature") { IsHidden = key.IsPublicOnly },
+        .. GitUse.Commands(window, key),
         new Command(T("Get it as a file…"), () => { window.Open(KeyPanels.GetFiles(window, key)); }, "exportFile") { IsHidden = key.IsPublicOnly },
         new Command(T("Save it as a file…"), () => KeyPanels.SaveHalf(window, key), "exportFile") { IsHidden = !key.IsPublicOnly },
         new Command(T("Put it into an account…"), () => { window.Open(FilePanels.Put(window, key, FilePlace.ThisPc)); }, "terminal") { IsHidden = key.IsPublicOnly },

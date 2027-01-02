@@ -320,6 +320,9 @@ internal static class Program
         Add("NewKeyOpen", screen => { ToKeys(screen); screen.Press(T("New key")); screen.Wait(200); Parts<System.Windows.Controls.CheckBox>(screen.Window).First(box => box.IsVisible && System.Windows.Automation.AutomationProperties.GetName(box) == T("No passphrase")).IsChecked = true; });
         Add("TakeIn", screen => { ToKeys(screen); Of(screen).Open(KeyPanels.TakeIn(Of(screen), Invented.Dropped)); });
         Add("KeyMenu", screen => { ToKeys(screen); screen.Press(T("More for {0}", "Work")); screen.Wait(300); });
+        Add("KeyForGit", screen => { ToKeys(screen); Of(screen).Open(GitUse.Make(Of(screen), KeyOf(screen, "Work"), true)); });
+        Add("KeyForGitOff", screen => { Show(screen, Invented.GitOff); screen.Page(T("Keys")); Of(screen).Open(GitUse.Make(Of(screen), KeyOf(screen, "Work"), true)); });
+        Add("KeyForGitWorks", screen => { ToKeys(screen); Of(screen).Open(GitUse.Make(Of(screen), KeyOf(screen, "GitHub"), true)); screen.Press(T("Save and try it")); screen.Wait(600); });
         Add("KeyRemoved", screen => { ToKeys(screen); _ = KeyPanels.Remove(Of(screen), KeyOf(screen, "Work")); screen.Wait(300); });
         Add("GetFiles", screen => { ToKeys(screen); Of(screen).Open(KeyPanels.GetFiles(Of(screen), KeyOf(screen, "Work"))); });
         Add("KeyWritten", screen =>

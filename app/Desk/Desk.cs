@@ -371,7 +371,8 @@ public interface IDesk : IKeyFiles
     Task<string?> AskSite(GitSite site, string key, CancellationToken stop);
     /// <summary>Git makes a commit in a small repository that goes away again, to see whether it really signs.</summary>
     /// <param name="folder">A folder with an account of its own. Empty for everywhere else.</param>
-    Task<SignedNow> TrySigning(string folder, CancellationToken stop);
+    /// <param name="linux">The Git of this Linux does it, see <see cref="LinuxNow.Name"/>. Empty for the Git of Windows.</param>
+    Task<SignedNow> TrySigning(string folder, CancellationToken stop, string linux = "");
     /// <summary>What the switches for this PC write into which files.</summary>
     ImmutableArray<PcChange> WhatChanges { get; }
     /// <summary>From now on Git uses this key there, except in folders with an account of their own.</summary>

@@ -8,6 +8,10 @@ După ce un site cum este GitHub cunoaște una dintre cheile tale, pull și push
 2. Copiază cheia și lipește-o pe pagina care se deschide.
 3. Întoarce-te. SSH Manager verifică singur dacă site-ul o cunoaște.
 
+## Folosește o cheie cu Git
+
+Deschide meniul unei chei și alege **Pull și push cu ea…** sau **Semnează-mi commiturile cu ea…**. O singură pagină arată ce site-uri cunosc cheia, dacă ea semnează și unde e valabil: Git din Windows și fiecare Linux. **Salvează și încearcă** întreabă site-urile și pune fiecare Git să facă un commit de probă.
+
 ## Două conturi
 
 Deschide site-ul din listă și adaugă un folder. În acest folder Git folosește celălalt nume, cealaltă adresă și cealaltă cheie. Acolo nu se întoarce niciodată la contul obișnuit.

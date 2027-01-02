@@ -22,7 +22,7 @@ internal static class GitPanels
     /// <summary>Make a site know one of the keys. The person does the part in the browser, and the app looks when they come back.</summary>
     /// <param name="site">Null when the person still has to choose it.</param>
     /// <param name="folder">The account of a single folder whose key the site has to know, with the panel that needs it and what happens then. Null for the usual account.</param>
-    public static SidePanel NewSite(MainWindow window, GitSite? site, (string Folder, string Key, SidePanel From, Action<string> Known)? folder = null)
+    public static SidePanel NewSite(MainWindow window, GitSite? site, (string Folder, string Key, SidePanel From, Action<string> Known)? folder = null, (string Key, SidePanel From, Action Known)? use = null)
     {
         var desk = window.Desk;
         var where = new Picker<GitSite>(T("Choose a site")) { Options = [.. desk.Sites.Select(known => new Option<GitSite>(known, known.Name) { Glyph = "code" })] };
@@ -33,10 +33,10 @@ internal static class GitPanels
         where.Other = new Command(T("Another address…"), () => { window.ClosePanel(); window.Servers.Begin("git@"); }, "globe");
         var key = KeyPicker.Of(window, desk.Now.Usable);
         // One key can stand for the person everywhere in Git.
-        key.Choose(folder?.Key ?? (desk.Now.Usable.FirstOrDefault(own => own.Signs) ?? desk.Now.Usable.FirstOrDefault())?.Name ?? "");
+        key.Choose(folder?.Key ?? use?.Key ?? (desk.Now.Usable.FirstOrDefault(own => own.Signs) ?? desk.Now.Usable.FirstOrDefault())?.Name ?? "");
         var said = new Notice { Visibility = Visibility.Collapsed };
         var steps = new ContentControl { Focusable = false };
-        var panel = new SidePanel { HelpSubject = "git", Previous = folder?.From, Body = new Stack(folder is null ? null! : Words.Body(T("It doesn't know the key {0} yet. Sign in there with the account that you use in {1}.", folder.Value.Key, folder.Value.Folder)), site is null ? new Field(T("_Site"), where) : null!, folder is null ? new Field(T("_Key"), key, T("Only its public half goes there. One key can serve several sites.")) : null!, steps, said) };
+        var panel = new SidePanel { HelpSubject = "git", Previous = folder?.From ?? use?.From, Body = new Stack(folder is null ? null! : Words.Body(T("It doesn't know the key {0} yet. Sign in there with the account that you use in {1}.", folder.Value.Key, folder.Value.Folder)), site is null ? new Field(T("_Site"), where) : null!, folder is null ? new Field(T("_Key"), key, T("Only its public half goes there. One key can serve several sites.")) : null!, steps, said) };
         var stop = new CancellationTokenSource();
         bool isThere = false, isLooking = false;
 
@@ -54,6 +54,7 @@ internal static class GitPanels
                 {
                     if (folder is { } own) { own.Known(account); return; }
                     desk.Use(chosen, key.Chosen!.Value, account);
+                    if (use is { } way) { way.Known(); return; }
                     // Some sites know the key and name nobody.
                     string knows = account.Length > 0 ? T("{0} knows you as {1}", chosen.Name, account) : T("{0} knows your key", chosen.Name);
                     if (desk.Now.Pc.Git) window.Finish(knows, site is null ? T("From now on Git works there by itself.") : T("Run the Git command again. From now on it works by itself."));
