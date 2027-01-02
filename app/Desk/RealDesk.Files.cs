@@ -207,9 +207,9 @@ public sealed partial class RealDesk
         return await After(place, T("The key is there.")).ConfigureAwait(false);
     }
 
-    private static PrivateKey New(KeyKind kind) => kind switch { KeyKind.Rsa => PrivateKey.NewRsa(), KeyKind.Ecdsa => PrivateKey.NewEcdsa(), _ => PrivateKey.NewEd25519() };
+    private static PrivateKey New(KeyKind kind) => kind switch { KeyKind.Rsa => PrivateKey.NewRsa(), KeyKind.Rsa3072 => PrivateKey.NewRsa(3072), KeyKind.Ecdsa => PrivateKey.NewEcdsa(), KeyKind.Ecdsa384 => PrivateKey.NewEcdsa(384), KeyKind.Ecdsa521 => PrivateKey.NewEcdsa(521), _ => PrivateKey.NewEd25519() };
 
-    public async Task<FilesNow> MakeThere(FilePlace place, string name, KeyKind kind, string comment, Secret? passphrase, string? intoVault, bool evenOpen = false)
+    public async Task<FilesNow> MakeThere(FilePlace place, string name, KeyKind kind, string comment, Secret? passphrase, string? intoVault, bool evenOpen = false, bool forPutty = false)
     {
         ArgumentNullException.ThrowIfNull(place);
         // Whatever can refuse comes first, so that no file is left for which the vault has no place.
@@ -217,17 +217,24 @@ public sealed partial class RealDesk
         var (key, file) = await Task.Run(() =>
         {
             var made = New(kind);
-            return (made, KeyFile.Write(made, comment, passphrase));
+            return (made, forPutty ? KeyFile.WriteForPutty(made, comment, passphrase) : KeyFile.Write(made, comment, passphrase));
         }).ConfigureAwait(false);
         using (key)
         using (file)
         {
-            await Write(place, name, file, key.Public.Line(comment), evenOpen).ConfigureAwait(false);
+            await Write(place, name, file, forPutty ? null : key.Public.Line(comment), evenOpen).ConfigureAwait(false);
             string word = "";
             if (intoVault is not null)
             {
                 bool isIn = false;
-                try { await Do(() => { AddNew(Open(), key, file, intoVault, name, comment, passphrase); isIn = true; Follow(); }).ConfigureAwait(false); }
+                try { await Do(() =>
+                {
+                    // The vault has the form of ssh. A file for PuTTY can be made from it at any time.
+                    using var kept = KeyFile.Write(key, comment, passphrase);
+                    AddNew(Open(), key, kept, intoVault, forPutty ? Path.GetFileNameWithoutExtension(name) : name, comment, passphrase);
+                    isIn = true;
+                    Follow();
+                }).ConfigureAwait(false); }
                 // The file is there and works, so this is no failure.
                 catch (DeskProblem) when (isIn) { }
                 catch (DeskProblem) { word = T("The key is there. Your vault doesn't have it yet. Take it in from the list."); }
@@ -236,7 +243,7 @@ public sealed partial class RealDesk
         }
     }
 
-    private Task Write(FilePlace place, string name, Secret file, string line, bool evenOpen) => place.IsLinux ? DoInLinux(async () =>
+    private Task Write(FilePlace place, string name, Secret file, string? line, bool evenOpen) => place.IsLinux ? DoInLinux(async () =>
     {
         using var script = LinuxKeys.Put(name, file, line, evenOpen);
         using var said = await RunIn(place.Name, script).ConfigureAwait(false);

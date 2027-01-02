@@ -116,7 +116,8 @@ public interface IKeyFiles
     Task<FilesNow?> PutThere(KeyNow key, FilePlace place, string name, Secret? passphrase, Secret password, bool evenOpen = false);
     /// <summary>Make a new key there.</summary>
     /// <param name="intoVault">The open vault gets it too, under this name. Null for the file alone.</param>
-    Task<FilesNow> MakeThere(FilePlace place, string name, KeyKind kind, string comment, Secret? passphrase, string? intoVault, bool evenOpen = false);
+    /// <param name="forPutty">One file for PuTTY, WinSCP and FileZilla in place of the two for ssh.</param>
+    Task<FilesNow> MakeThere(FilePlace place, string name, KeyKind kind, string comment, Secret? passphrase, string? intoVault, bool evenOpen = false, bool forPutty = false);
     /// <summary>Put right what ssh refuses about it. A public half of another key keeps its content under another name.</summary>
     Task<FilesNow> Repair(FileNow file);
     /// <summary>What a person has to know before this file goes.</summary>

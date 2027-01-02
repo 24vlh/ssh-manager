@@ -43,18 +43,17 @@ public static class KeyFolder
     }
 
     /// <summary>Put a key there. A file that has the name already is never touched, unless it is the same.</summary>
-    /// <param name="line">The public half as one line.</param>
+    /// <param name="line">The public half as one line, or null for a file of PuTTY, which has both halves.</param>
     /// <param name="evenOpen">Also where every account can read it, because the person said so.</param>
-    public static KeyThere Put(string folder, string name, Secret file, string line, bool evenOpen = false)
+    public static KeyThere Put(string folder, string name, Secret file, string? line, bool evenOpen = false)
     {
         ArgumentNullException.ThrowIfNull(file);
-        ArgumentNullException.ThrowIfNull(line);
         KeyThere.CheckName(name);
         try { Directory.CreateDirectory(folder); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new Problem(Reason.CannotWrite, Path.GetFileName(folder), error); }
         string path = Path.Combine(folder, name);
         using var shown = new Secret(Encoding.UTF8.GetBytes(line + "\n"));
-        KeyExport.Put([(path, file, true), (path + ".pub", shown, false)], name, evenOpen);
+        KeyExport.Put(line is null ? [(path, file, true)] : [(path, file, true), (path + ".pub", shown, false)], name, evenOpen);
         return Look(path).Keys.Single();
     }
 

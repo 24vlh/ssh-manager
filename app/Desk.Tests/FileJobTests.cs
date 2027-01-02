@@ -74,6 +74,16 @@ public sealed class FileJobTests : DeskTest
         byte[] before = File.ReadAllBytes(Path.Combine(Ssh(place), "work"));
         await Refused(() => desk.MakeThere(place, "work", KeyKind.Usual, "", null, null));
         Assert.Equal(before, File.ReadAllBytes(Path.Combine(Ssh(place), "work")));
+        // Every size, and the file for PuTTY, which has both halves in one.
+        foreach (var (kind, words) in new[] { (KeyKind.Rsa3072, "RSA 3072"), (KeyKind.Ecdsa384, "ECDSA 384"), (KeyKind.Ecdsa521, "ECDSA 521") }) Assert.Equal(words, One(await desk.MakeThere(place, "k" + words[^3..], kind, "", null, null), "k" + words[^3..]).Kind);
+        there = await desk.MakeThere(place, "mine.ppk", KeyKind.Usual, "mira@putty", Typed("green kettle"), null, forPutty: true);
+        Assert.StartsWith("PuTTY-User-Key-File-3: ssh-ed25519", File.ReadAllText(Path.Combine(Ssh(place), "mine.ppk")), StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(Ssh(place), "mine.ppk.pub")));
+        Assert.Equal(Mine, File.GetUnixFileMode(Path.Combine(Ssh(place), "mine.ppk")));
+        Assert.Equal(("mira@putty", true), (One(there, "mine.ppk").Comment, One(there, "mine.ppk").HasPassphrase));
+        Assert.Empty(One(there, "mine.ppk").Trouble);
+        Assert.True((await desk.Try(One(there, "mine.ppk"), Typed("green kettle")))!.IsProven);
+        await Refused(() => desk.MakeThere(place, "mine.ppk", KeyKind.Usual, "", null, null, forPutty: true));
         // Without a vault nothing can go into one, and then no file is made either.
         await Assert.ThrowsAnyAsync<DeskProblem>(() => desk.MakeThere(place, "other", KeyKind.Usual, "", null, "Other"));
         await Assert.ThrowsAnyAsync<DeskProblem>(() => desk.TakeIn(file, Typed("blue kettle")));
@@ -139,6 +149,9 @@ public sealed class FileJobTests : DeskTest
         Assert.Contains(desk.Now.Keys, key => key.Name == "Both");
         // A name that the vault has already is refused before there is a file.
         await Refused(() => desk.MakeThere(place, "again", KeyKind.Usual, "", null, "Both"));
+        // The vault keeps a key for PuTTY in the form of ssh, and it is the same key.
+        there = await desk.MakeThere(place, "putty.ppk", KeyKind.Ecdsa384, "", Typed("green kettle"), "Putty", forPutty: true);
+        Assert.Equal(("Putty", KeyFormat.OpenSsh, Protection.Kept), (One(there, "putty.ppk").InVault, desk.Now.Keys.Single(key => key.Name == "Putty").Files[0].Format, desk.Now.Keys.Single(key => key.Name == "Putty").Protection));
         Assert.False(File.Exists(Path.Combine(Ssh(place), "again")));
 
         // While the vault is locked the list says nothing about what is in it.

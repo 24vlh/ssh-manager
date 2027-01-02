@@ -337,6 +337,9 @@ public sealed partial class KeyFile
         throw new Problem(Reason.KeyDoesNotMatch);
     }
 
+    /// <summary>Write a new key for PuTTY, WinSCP and FileZilla. One file has both halves.</summary>
+    public static Secret WriteForPutty(PrivateKey key, string comment, Secret? passphrase) => WritePutty(key, comment, passphrase);
+
     /// <summary>Write a new key as OpenSSH does, with a passphrase if there is one.</summary>
     public static Secret Write(PrivateKey key, string comment, Secret? passphrase, int rounds = 24)
     {

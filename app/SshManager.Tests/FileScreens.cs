@@ -1,7 +1,9 @@
 using System.Collections.Immutable;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
+using System.Windows.Controls;
 using System.Windows.Input;
 using Jsy.Desktop;
 using Jsy.Desktop.Testing;
@@ -55,6 +57,8 @@ internal static class FileScreens
         ("FileCompareTwo", screen => { To(screen, FilePlace.ThisPc); Compare(screen, "work_key", "Home"); }),
         ("FileTakeIn", screen => { To(screen, FilePlace.ThisPc); _ = FilePanels.TakeIn(Of(screen), File(Of(screen), "work_key")); screen.Wait(200); }),
         ("FileMake", screen => { To(screen, FilePlace.ThisPc); screen.Press(T("Make a key…")); }),
+        ("FileMakeForm", screen => { To(screen, FilePlace.ThisPc); screen.Press(T("Make a key…")); screen.Wait(200); Parts<Summary>(screen.Window).Where(part => part.IsVisible).Last().IsOpen = true; screen.Wait(100); Parts<System.Windows.Controls.RadioButton>(screen.Window).Last(pick => pick.IsVisible).BringIntoView(); }),
+        ("FileRepair", screen => { To(screen, FilePlace.ThisPc); Of(screen).Open(FilePanels.BeforeRepair(File(Of(screen), "id_rsa"))); }),
         ("FileMakeNoVault", screen => { To(screen, FilePlace.ThisPc, Invented.NoVault); screen.Press(T("Make a key…")); }),
         ("FilePut", screen => { To(screen, Ubuntu); Of(screen).Open(FilePanels.Put(Of(screen), Of(screen).Desk.Now.Keys.First(key => key.Name == "Home"), Ubuntu)); }),
         ("FileNoRights", screen => { ToNoRights(screen); }),
@@ -98,7 +102,7 @@ internal static class FileScreens
         Desk(Of(screen)).HasNoRights = true;
         Of(screen).Open(FilePanels.Make(Of(screen), new(Folder: Invented.StickFolder)));
         screen.Wait(100);
-        Fill(screen.Window, T("Protect the file with a passphrase"), false);
+        Fill(screen.Window, T("No passphrase"), true);
         Fill(screen.Window, T("Put it into the vault too"), false);
         screen.Press(T("Make the key"));
         screen.Wait(300);
@@ -205,6 +209,32 @@ internal static class FileScreens
                 window.Invoke("Check it");
                 window.Until(() => Panel(window)?.Title == "work_key" && Parts<StateLabel>(Panel(window)!).Any(label => label.IsVisible), "The key was not proved.");
                 Check(File(main, "work_key").IsProven, "The page forgot what was proved.");
+            }),
+            ("A new key file wants a passphrase, and for PuTTY it is one file", () =>
+            {
+                using var window = Start(Invented.Usual);
+                var (main, desk) = Both(window);
+                main.Open(FilePanels.Make(main, FilePlace.ThisPc));
+                window.Render();
+                TextBox Box(string label) => Parts<TextBox>(Panel(window)!).First(box => AutomationProperties.GetName(box) == label);
+                Box("Name in the vault").Text = "Studio";
+                window.Invoke("Make the key");
+                window.Steps.Wait(100);
+                Equal(0, desk.Done.Count, "A key was made without the passphrase that the form asks for");
+                foreach (var part in Parts<Summary>(Panel(window)!)) part.IsOpen = true;
+                window.Render();
+                RadioButton Pick(string words) => Parts<RadioButton>(Panel(window)!).First(one => AutomationProperties.GetName(one).StartsWith(words, StringComparison.Ordinal));
+                Pick("RSA").IsChecked = true;
+                Pick("For PuTTY").IsChecked = true;
+                var name = Box("File name");
+                Equal("id_rsa.ppk", name.Text, "The name does not follow the form");
+                Pick("For ssh").IsChecked = true;
+                Equal("id_rsa", name.Text, "The name does not go back");
+                Pick("For PuTTY").IsChecked = true;
+                Parts<CheckBox>(Panel(window)!).First(box => AutomationProperties.GetName(box).StartsWith("No passphrase", StringComparison.Ordinal)).IsChecked = true;
+                window.Invoke("Make the key");
+                window.Until(() => desk.Done.Count == 1, "The key was not made.");
+                Check(desk.Done[0].Contains("id_rsa.ppk Rsa for PuTTY and Studio", StringComparison.Ordinal), "Another key was made: " + desk.Done[0]);
             }),
             ("Two files with the same key are told from two different ones", () =>
             {

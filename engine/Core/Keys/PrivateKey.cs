@@ -114,9 +114,11 @@ public sealed class PrivateKey : IDisposable
     }
 
     // One size of each kind. Keys of every other size that ssh knows can still be read, used and written.
-    public static PrivateKey NewEcdsa() => Ecdsa(ECDsa.Create(ECCurve.NamedCurves.nistP256));
+    /// <param name="bits">256, 384 or 521.</param>
+    public static PrivateKey NewEcdsa(int bits = 256) => Ecdsa(ECDsa.Create(bits switch { 256 => ECCurve.NamedCurves.nistP256, 384 => ECCurve.NamedCurves.nistP384, 521 => ECCurve.NamedCurves.nistP521, _ => throw new ArgumentOutOfRangeException(nameof(bits)) }));
 
-    public static PrivateKey NewRsa() => Rsa(RSA.Create(4096));
+    /// <param name="bits">3072 or 4096.</param>
+    public static PrivateKey NewRsa(int bits = 4096) => Rsa(RSA.Create(bits is 3072 or 4096 ? bits : throw new ArgumentOutOfRangeException(nameof(bits))));
 
     // ---- Use
 

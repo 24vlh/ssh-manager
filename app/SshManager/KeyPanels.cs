@@ -81,20 +81,18 @@ internal static class KeyPanels
     {
         var name = new TextBox();
         var field = new Field(T("_Name"), name, T("For example Home, or Client North."));
-        RadioButton usual = Choice.Pick("kind", "Ed25519", T("Short, strong and good for nearly every server")), old = Choice.Pick("kind", "RSA 4096", T("For old devices that know nothing newer")),
-            ecdsa = Choice.Pick("kind", "ECDSA 256", T("Where a rule asks for it"));
-        usual.IsChecked = true;
-        var passphrase = new SecretField(T("_Passphrase"), SecretMode.New) { CanMake = false };
+        var kind = new KindChoice();
+        var passphrase = new SecretField(T("_Passphrase"), SecretMode.New, T("The vault keeps it for you. It protects the key when you take it out as a file.")) { CanMake = false };
         var again = new SecretField(T("_Once more"), SecretMode.Repeat) { Of = passphrase };
         var comment = new TextBox();
-        var also = Choice.Tick(T("Give it a passphrase too"), T("It then stays protected when you take the key out of the vault as a file. The vault keeps the passphrase for you."));
-        var form = new Form(field, new Summary(T("Kind"), () => usual.IsChecked == true ? "Ed25519" : old.IsChecked == true ? "RSA 4096" : "ECDSA 256", Choice.Group(T("Kind of the key"), usual, old, ecdsa)), CommentOf(comment, ""), Choice.With(also, new Stack(passphrase, again)));
+        var (protection, none) = KindChoice.Passphrase(passphrase, again, T("Only the vault protects the key then. As a file it is open to whoever gets it."));
+        var form = new Form(field, protection, new Summary(T("Kind"), () => kind.Words, kind.Element), CommentOf(comment, ""));
         form.Check(field, () => name.Text.Trim() is not { Length: > 0 } typed ? T("Give it a name.") : window.Desk.Now.Keys.Any(other => other.Name == typed) ? T("Another key has this name.") : null);
         var panel = new SidePanel { Title = T("New key"), Detail = T("It lies only in your vault, in no file on this PC"), Body = form, HelpSubject = "keys", Previous = from };
         panel.SetCommands(new Command(T("Cancel"), window.ClosePanel), form.Submit(T("Make the key"), async () =>
         {
-            using var typed = also.IsChecked == true ? passphrase.Taken() : null;
-            var key = await window.Desk.MakeKey(name.Text.Trim(), old.IsChecked == true ? KeyKind.Rsa : ecdsa.IsChecked == true ? KeyKind.Ecdsa : KeyKind.Usual, typed, comment.Text.Trim() is { Length: > 0 } said ? said : null);
+            using var typed = none.IsChecked == true ? null : passphrase.Taken();
+            var key = await window.Desk.MakeKey(name.Text.Trim(), kind.Kind, typed, comment.Text.Trim() is { Length: > 0 } said ? said : null);
             window.ClosePanel();
             if (made is not null) made(key);
             else window.Tell(Outcome.Verified, T("Type the address of a server on the first page, and the key can go there."), new Command(T("To the servers"), window.ShowServers), T("The key {0} is in your vault", key.Name));

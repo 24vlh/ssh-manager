@@ -18,7 +18,10 @@ public enum KeyKind
     /// <summary>RSA with 4096 bits, for old servers and devices.</summary>
     Rsa,
     /// <summary>ECDSA with 256 bits, where a rule asks for it.</summary>
-    Ecdsa
+    Ecdsa,
+    Rsa3072,
+    Ecdsa384,
+    Ecdsa521
 }
 
 // ---- Servers and Git

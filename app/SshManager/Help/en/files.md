@@ -6,7 +6,7 @@ The page **On this PC** shows the keys that lie in files: in your `.ssh` folder,
 
 - **Check it…** says whether the passphrase is right and whether both halves belong together.
 - **Compare it…** says whether two files hold the same key, also when they have other names.
-- **Repair it** is there when ssh refuses the file: because others can read it, because its lines are broken or because its public half is missing. The key stays the same.
+- **Repair it…** is there when ssh refuses the file: because others can read it, because its lines are broken or because its public half is missing. The key stays the same.
 - **Take it into the vault…** puts a copy into your vault. The file stays until you delete it.
 
 ## Make a key as a file

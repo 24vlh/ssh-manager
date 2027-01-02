@@ -237,7 +237,7 @@ public sealed partial class RealDesk
         comment = CheckComment(comment ?? name);
         using var key = New(kind);
         using var file = KeyFile.Write(key, comment, passphrase);
-        string of = kind switch { KeyKind.Rsa => "id_rsa_", KeyKind.Ecdsa => "id_ecdsa_", _ => "id_ed25519_" } + string.Concat(name.Select(letter => char.IsAsciiLetterOrDigit(letter) ? char.ToLowerInvariant(letter) : '_'));
+        string of = kind switch { KeyKind.Rsa or KeyKind.Rsa3072 => "id_rsa_", KeyKind.Ecdsa or KeyKind.Ecdsa384 or KeyKind.Ecdsa521 => "id_ecdsa_", _ => "id_ed25519_" } + string.Concat(name.Select(letter => char.IsAsciiLetterOrDigit(letter) ? char.ToLowerInvariant(letter) : '_'));
         string made = AddNew(open, key, file, name, of, comment, passphrase);
         return Now.Keys.FirstOrDefault(own => own.Id == made) ?? throw new DeskProblem(T("The vault was locked in the meantime. The key {0} is in it already.", name));
     });

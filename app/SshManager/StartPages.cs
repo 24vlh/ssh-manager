@@ -52,15 +52,32 @@ internal static class StartPages
         {
             using var typed = password.Taken();
             await window.Desk.Create(place.Value, typed);
-            var found = await window.Desk.Look(null);
-            if (found.Any(thing => thing.State is FoundState.New or FoundState.NeedsPassphrase)) window.Walk(Found(window, found));
-            else Empty(window);
+            if (await window.Desk.MakeCode(typed) is { } code) window.Walk(FirstCode(window, code, () => Next(window)));
+            else await Next(window);
         });
         return new TaskPage(new Stack(
             new PageTitle(T("Choose your password"), T("It opens your vault. Several words that only you would put together are easy to keep and hard to guess.")),
             form,
-            Words.Small(T("Nobody can reset the password, we can't either. Later you can make a recovery code on paper, on the page Vault.")),
+            Words.Small(T("Nobody can reset the password, we can't either. That is why a recovery code on paper comes next.")),
             new Cluster(make.Button(Look.Main), Back(window))));
+    }
+
+    private static async Task Next(MainWindow window)
+    {
+            var found = await window.Desk.Look(null);
+            if (found.Any(thing => thing.State is FoundState.New or FoundState.NeedsPassphrase)) window.Walk(Found(window, found));
+            else Empty(window);
+    }
+
+    /// <summary>The first code, right after the vault was made. Nobody has to take it.</summary>
+    public static UIElement FirstCode(MainWindow window, NewCode code, Func<Task> next)
+    {
+        var (content, done) = CodeOnPaper.Show(window, code, () => _ = next());
+        return new TaskPage(new Stack(
+            new PageTitle(T("Write down a recovery code"), T("Your vault is ready. If you ever forget its password, this code on paper opens it. Without one, nobody can.")),
+            content,
+            new Cluster(done.Button(Look.Main), new Command(T("Not now"), async () => { await next(); CodeOnPaper.Drop(window, code); }).Button()),
+            Words.Small(T("You can make one later too: on the page Vault, under “What opens this vault”."))));
     }
 
     /// <summary>What lies on this PC already. The files stay, so nothing can go wrong here.</summary>
@@ -122,7 +139,7 @@ internal static class StartPages
     public static UIElement Forgot(MainWindow window)
     {
         var vault = window.Desk.Now.Vault!;
-        if (vault.Code is not { } printed) return NoWay(window, T("This vault has no recovery code"), T("Without the password nobody can open it, we can't either."));
+        if (vault.Code is not { } printed) return NoWay(window, T("This vault has no recovery code"), T("Without the password nobody can open it, we can't either. A code is made while the vault is open: on the page Vault, under “What opens this vault”."));
         var shape = window.Desk.CodeShape;
         var code = new PaperCodeField(T("_Recovery code"), shape.Groups, shape.Size) { Signs = shape.Signs, IsGroupGood = (place, group) => shape.CanBe(place + 1, group) };
         var password = new SecretField(T("_New password"), SecretMode.New, Long) { Least = 12, CanMake = false };

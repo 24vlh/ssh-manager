@@ -192,14 +192,13 @@ public static class LinuxKeys
     }
 
     /// <summary>The script that puts a key into .ssh. It holds the private file, so it is a secret itself. A file that has the name already is never touched, unless it is the same.</summary>
-    /// <param name="line">The public half as one line.</param>
+    /// <param name="line">The public half as one line, or null for a file of PuTTY, which has both halves.</param>
     /// <param name="evenOpen">Also where every account of the PC can read it, because the person said so.</param>
-    public static Secret Put(string name, Secret file, string line, bool evenOpen = false)
+    public static Secret Put(string name, Secret file, string? line, bool evenOpen = false)
     {
         ArgumentNullException.ThrowIfNull(file);
-        ArgumentNullException.ThrowIfNull(line);
         KeyThere.CheckName(name);
-        string shown = OneLine(line);
+        string shown = OneLine(line ?? "");
         string before = Begin + $$"""
             path="$ssh"/{{Quoted(name)}}
             new="$path.ssh-manager-new"
@@ -217,13 +216,13 @@ public static class LinuxKeys
             {{End}}
             [ "$(digest < "$new")" = {{KeyThere.DigestOf(file.Bytes)}} ] && [ "$(digest < "$new.pub")" = {{KeyThere.DigestOf(Encoding.UTF8.GetBytes(shown + "\n"))}} ] || no NotTheSameAfterWriting
             {{(evenOpen ? "" : "closed \"$new\" || no NoRightsThere")}}
-            for end in '' .pub; do
+            for end in {{(line is null ? "''" : "'' .pub")}}; do
                 if [ -e "$path$end" ] || [ -L "$path$end" ]; then [ -f "$path$end" ] && cmp -s "$new$end" "$path$end" || no AlreadyThere; fi
             done
             chmod 644 "$new.pub"
             made=0
             if [ ! -e "$path" ]; then mv -n "$new" "$path" 2> /dev/null; [ ! -e "$new" ] && [ -e "$path" ] || no CannotWrite; made=1; fi
-            if [ ! -e "$path.pub" ]; then mv -n "$new.pub" "$path.pub" 2> /dev/null; if [ -e "$new.pub" ] || [ ! -e "$path.pub" ]; then [ $made = 0 ] || rm -f "$path"; no CannotWrite; fi; fi
+            if {{(line is null ? "false" : "[ ! -e \"$path.pub\" ]")}}; then mv -n "$new.pub" "$path.pub" 2> /dev/null; if [ -e "$new.pub" ] || [ ! -e "$path.pub" ]; then [ $made = 0 ] || rm -f "$path"; no CannotWrite; fi; fi
             """ + Finish;
         // The script is put together where it is cleared afterwards, and nowhere else.
         byte[] first = Encoding.UTF8.GetBytes(before), last = Encoding.UTF8.GetBytes(after);

@@ -313,6 +313,7 @@ internal static class KeyScreens
             Parts<Summary>(Panel(window)!).Last(part => part.IsVisible).IsOpen = true;
             window.Render();
             Write(window, "Comment", "mira@studio");
+            Parts<System.Windows.Controls.CheckBox>(Panel(window)!).First(box => box.IsVisible && System.Windows.Automation.AutomationProperties.GetName(box) == "No passphrase").IsChecked = true;
             window.Invoke("Make the key");
             window.Until(() => Panel(window) is null, "The panel did not close.");
             Equal("mira@studio", KeyOf(main, "Studio").Comment, "The key has another comment");

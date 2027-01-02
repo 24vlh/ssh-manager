@@ -223,10 +223,12 @@ internal static class Program
         // Start
         Add("Welcome", screen => Show(screen, Desk.Empty));
         Add("NewVault", screen => Walk(screen, Desk.Empty, StartPages.New));
+        Add("FirstCode", screen => Walk(screen, Invented.Fresh, window => StartPages.FirstCode(window, Invented.CodeNumber(1), () => Task.CompletedTask)));
         Add("FoundHere", screen => Walk(screen, Invented.Fresh, window => StartPages.Found(window, Invented.OnThisPc)));
         Add("Locked", screen => Show(screen, Invented.Locked));
         Add("Forgot", screen => Walk(screen, Invented.Locked, StartPages.Forgot));
         Add("NextCode", screen => Walk(screen, Invented.Usual, window => StartPages.Code(window, Invented.CodeNumber(3))));
+        Add("NeverCode", screen => Walk(screen, Invented.Locked with { Vault = Invented.Locked.Vault! with { Code = null } }, StartPages.Forgot));
         Add("NoCode", screen => { Walk(screen, Invented.Locked, StartPages.Forgot); screen.Press(T("I don't have this paper")); });
         Add("LockedWhy", screen => Show(screen, Invented.PasswordChanged));
         Add("NewPc", screen => Walk(screen, Invented.OtherPc with { IsOpen = true }, StartPages.NewPc));
@@ -304,6 +306,18 @@ internal static class Program
         Add("KeysEmpty", screen => { Show(screen, Invented.Fresh); screen.Page(T("Keys")); });
         Add("Key", screen => { ToKeys(screen); Of(screen).Open(KeyPanels.Details(Of(screen), KeyOf(screen, "Home"))); });
         Add("NewKey", screen => { ToKeys(screen); screen.Press(T("New key")); });
+        Add("NewKeyKinds", screen =>
+        {
+            ToKeys(screen);
+            screen.Press(T("New key"));
+            screen.Wait(200);
+            Parts<Summary>(screen.Window).First(part => part.IsVisible).IsOpen = true;
+            screen.Wait(100);
+            Parts<System.Windows.Controls.RadioButton>(screen.Window).First(pick => System.Windows.Automation.AutomationProperties.GetName(pick) == "ECDSA").IsChecked = true;
+            screen.Wait(100);
+            Parts<Picker<int>>(screen.Window).Last(pick => pick.IsVisible).BringIntoView();
+        });
+        Add("NewKeyOpen", screen => { ToKeys(screen); screen.Press(T("New key")); screen.Wait(200); Parts<System.Windows.Controls.CheckBox>(screen.Window).First(box => box.IsVisible && System.Windows.Automation.AutomationProperties.GetName(box) == T("No passphrase")).IsChecked = true; });
         Add("TakeIn", screen => { ToKeys(screen); Of(screen).Open(KeyPanels.TakeIn(Of(screen), Invented.Dropped)); });
         Add("KeyMenu", screen => { ToKeys(screen); screen.Press(T("More for {0}", "Work")); screen.Wait(300); });
         Add("KeyRemoved", screen => { ToKeys(screen); _ = KeyPanels.Remove(Of(screen), KeyOf(screen, "Work")); screen.Wait(300); });
@@ -765,6 +779,7 @@ internal static class Program
             window.Invoke("Make a key");
             window.Until(() => Panel(window)?.Title == "New key", "No key could be made.");
             ((System.Windows.Controls.TextBox)Parts<Field>(Panel(window)!).First(field => field.IsVisible).Input).Text = "Home";
+            Parts<System.Windows.Controls.CheckBox>(Panel(window)!).First(box => box.IsVisible && System.Windows.Automation.AutomationProperties.GetName(box) == "No passphrase").IsChecked = true;
             window.Invoke("Make the key");
             window.Until(() => WantsKey(window), "The way did not go on after the key was made.");
             Write(window, Invented.Password);
@@ -786,6 +801,9 @@ internal static class Program
             Type(fields[1], Invented.Password);
             window.Invoke("Create the vault");
             window.Until(() => main.Desk.Now.Vault is not null, "No vault was made.");
+            window.Until(() => Reads(window, "Write down a recovery code"), "Nobody offered a code.");
+            window.Invoke("Not now");
+            window.Until(() => main.Desk.Now.Vault is { Code: null }, "A code that nobody wrote down opens the vault.");
             window.Until(() => Parts<System.Windows.Controls.Button>(window.Window).Any(button => button.IsVisible && button.Content as string == "Take them in"), "Nobody showed what lies on this PC.");
             window.Invoke("Take them in");
             window.Until(() => main.Front is null, "The first page did not open.");

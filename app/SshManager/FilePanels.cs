@@ -39,7 +39,7 @@ internal static class FilePanels
         Command compare = new(T("Compare it…"), () => { window.Open(Compare(window, new(file.Name, file.Kind, file.Fingerprint, file.Comment), panel)); }) { Off = file.Fingerprint.Length == 0 ? T("First check its passphrase") : null },
             check = new(T("Check it…"), () => Check(window, file)) { IsHidden = file.IsProven };
         if (file.IsPublicOnly) panel.SetCommands(new Command(T("Copy it"), () => { Clipboard.SetText(window.Desk.PublicLine(file)); }), compare);
-        else if (file is { CanBeRepaired: true, Trouble.IsEmpty: false }) panel.SetCommands(check, new Command(T("Repair it"), () => Repair(window, file)));
+        else if (file is { CanBeRepaired: true, Trouble.IsEmpty: false }) panel.SetCommands(check, new Command(RepairWords(file), () => Repair(window, file)));
         else if (inVault is { Length: 0 }) panel.SetCommands(check, new Command(T("Take it into the vault…"), () => TakeIn(window, file)));
         else panel.SetCommands(check, compare);
         return panel;
@@ -263,43 +263,42 @@ internal static class FilePanels
         bool isOpen = window.Desk.Now.IsOpen;
         var (where, login) = Places(window, place);
         where.Other = login.IsHidden ? null : login;
-        RadioButton usual = Choice.Pick("kind", "Ed25519", T("Short, strong and good for nearly every server")), rsa = Choice.Pick("kind", "RSA 4096", T("For old devices that know nothing newer")), ecdsa = Choice.Pick("kind", "ECDSA 256", T("Where a rule asks for it"));
-        usual.IsChecked = true;
-        KeyKind Kind() => rsa.IsChecked == true ? KeyKind.Rsa : ecdsa.IsChecked == true ? KeyKind.Ecdsa : KeyKind.Usual;
-        string Usual() => Kind() switch { KeyKind.Rsa => "id_rsa", KeyKind.Ecdsa => "id_ecdsa", _ => "id_ed25519" };
+        var kind = new KindChoice();
+        RadioButton forSsh = Choice.Pick("form", T("For ssh, Git and most programs"), T("Two files: the key and its public half")), putty = Choice.Pick("form", T("For PuTTY, WinSCP and FileZilla"), T("One file that ends with .ppk"));
+        forSsh.IsChecked = true;
+        string Usual() => kind.Kind switch { KeyKind.Rsa or KeyKind.Rsa3072 => "id_rsa", KeyKind.Ecdsa or KeyKind.Ecdsa384 or KeyKind.Ecdsa521 => "id_ecdsa", _ => "id_ed25519" } + (putty.IsChecked == true ? ".ppk" : "");
         TextBox name = new() { Text = FreeName(window, place, "id_ed25519") }, comment = new();
         string proposed = name.Text;
         // The name goes along with the kind until the person writes another one.
         void Propose() { if (name.Text == proposed) name.Text = proposed = FreeName(window, where.Chosen?.Value ?? place, Usual()); }
-        foreach (var one in new[] { usual, rsa, ecdsa }) one.Checked += (_, _) => Propose();
+        kind.Changed += Propose;
         where.Changed += _ => Propose();
+        putty.Checked += (_, _) => { Propose(); if (!name.Text.EndsWith(".ppk", StringComparison.OrdinalIgnoreCase)) name.Text += ".ppk"; };
+        putty.Unchecked += (_, _) => { Propose(); if (name.Text.EndsWith(".ppk", StringComparison.OrdinalIgnoreCase)) name.Text = name.Text[..^4]; };
         var nameField = new Field(T("_File name"), name, T("ssh tries id_ed25519, id_rsa and id_ecdsa by itself. For another name you tell it where the file is."));
         var passphrase = new SecretField(T("_Passphrase"), SecretMode.New) { CanMake = false };
         var again = new SecretField(T("_Once more"), SecretMode.Repeat) { Of = passphrase };
-        var protect = Choice.Tick(T("Protect the file with a passphrase"), T("Without one, whoever gets the file can use the key."));
-        protect.IsChecked = true;
+        var (protection, none) = KindChoice.Passphrase(passphrase, again, T("Whoever gets the file can then use the key."));
         TextBox inVault = new();
         var vaultField = new Field(T("_Name in the vault"), inVault, T("For example Home, or Client North."));
         var also = Choice.Tick(T("Put it into the vault too"), T("Then you have it when this file or this Linux is gone."));
         also.IsChecked = isOpen;
         var form = new Form(new Field(T("_Where"), where), nameField,
-            new Summary(T("Kind and comment"), () => comment.Text.Trim() is { Length: > 0 } words ? T("{0}, {1}", KindWords(Kind()), words) : KindWords(Kind()), new Stack(Choice.Group(T("Kind of the key"), usual, rsa, ecdsa), new Field(T("_Comment"), comment, T("It stands behind the public key, for example what the key is for.")))),
-            Choice.With(protect, new Stack(passphrase, again)), isOpen ? Choice.With(also, vaultField) : null!);
+            new Summary(T("Kind and comment"), () => comment.Text.Trim() is { Length: > 0 } words ? T("{0}, {1}", kind.Words, words) : kind.Words, new Stack(kind.Element, new Field(T("_Comment"), comment, T("It stands behind the public key, for example what the key is for.")))),
+            protection, new Summary(T("Form of the file"), () => putty.IsChecked == true ? T("For PuTTY, WinSCP and FileZilla") : T("For ssh, Git and most programs"), Choice.Group(T("Which programs open it"), forSsh, putty)), isOpen ? Choice.With(also, vaultField) : null!);
         form.Check(nameField, () => WrongName(name.Text.Trim()) ?? (FreeName(window, where.Chosen?.Value ?? place, name.Text.Trim()) != name.Text.Trim() ? T("A file with this name lies there already.") : null));
         form.Check(vaultField, () => also.IsChecked != true ? null : inVault.Text.Trim() is not { Length: > 0 } typed ? T("Give it a name.") : window.Desk.Now.Keys.Any(other => other.Name == typed) ? T("Another key has this name.") : null);
         var panel = new SidePanel { Title = T("Make a key as a file"), HelpSubject = "files", Previous = window.Panel, Body = isOpen ? new Stack(Words.Small(T("For most people the vault alone is better: New key, on the page Keys.")), form) : form };
         panel.SetCommands(new Command(T("Cancel"), window.ClosePanel), form.Submit(T("Make the key"), async () =>
         {
             var there = where.Chosen!.Value;
-            using var typed = protect.IsChecked == true ? passphrase.Taken() : null;
+            using var typed = none.IsChecked == true ? null : passphrase.Taken();
             string? kept = isOpen && also.IsChecked == true ? inVault.Text.Trim() : null;
-            if (await Written(window, async evenOpen => (FilesNow?)await window.Desk.MakeThere(there, name.Text.Trim(), Kind(), comment.Text.Trim(), typed, kept, evenOpen)) is not { } found) return;
+            if (await Written(window, async evenOpen => (FilesNow?)await window.Desk.MakeThere(there, name.Text.Trim(), kind.Kind, comment.Text.Trim(), typed, kept, evenOpen, putty.IsChecked == true)) is not { } found) return;
             Done(window, found, T("The key {0} lies in {1}", name.Text.Trim(), there.Shown), typed is null ? T("Nothing protects the file. Whoever gets it can use the key.") : kept is null ? T("Keep its passphrase well. Nobody can bring it back.") : T("Your vault has it too, with its passphrase."), typed is null);
         }));
         return panel;
     }
-
-    private static string KindWords(KeyKind kind) => kind switch { KeyKind.Rsa => "RSA 4096", KeyKind.Ecdsa => "ECDSA 256", _ => "Ed25519" };
 
     /// <summary>A key file was made. The page shows it, and the result stands above.</summary>
     private static void Done(MainWindow window, FilesNow found, string title, string message, bool isOpen)
@@ -313,10 +312,39 @@ internal static class FilePanels
 
     public static async Task Repair(MainWindow window, FileNow file)
     {
+        if (!await window.Ask(BeforeRepair(file))) return;
         var found = await window.Desk.Repair(file);
         window.Files.Put(found);
         var now = found.Files.FirstOrDefault(one => one.Path == file.Path);
         window.Finish(T("{0} is repaired", file.Name), found.Word.Length > 0 ? found.Word : now is { Trouble: [var left, ..] } ? T("One thing is left: {0}.", Sentences.Of(left)) : T("ssh takes it now. The key is the same as before."), outcome: now is { Trouble.IsEmpty: false } ? Outcome.Warning : Outcome.Verified);
+    }
+
+    /// <summary>What the button of a repair says, by what is wrong first.</summary>
+    public static string RepairWords(FileNow file) => file.Trouble[0] switch
+    {
+        FileTrouble.OpenToOthers => T("Make it private…"),
+        FileTrouble.BadLines => T("Fix its lines…"),
+        FileTrouble.NoHalf => T("Write .pub…"),
+        _ => T("Fix .pub…")
+    };
+
+    /// <summary>What a repair changes and what stays, before anything happens.</summary>
+    public static ConfirmPanel BeforeRepair(FileNow file)
+    {
+        var panel = new ConfirmPanel(T("Repair {0}?", file.Name), T("Repair it"), file.Path, danger: false) { HelpSubject = "files" };
+        var changes = new Stack(Words.Section(T("What changes")));
+        foreach (var trouble in file.Trouble)
+            if (trouble switch
+            {
+                FileTrouble.OpenToOthers => T("Only this account can read the file. Now others can, and ssh refuses it."),
+                FileTrouble.BadLines => T("The lines of the file are written as ssh wants them."),
+                FileTrouble.NoHalf => T("The public half is written beside it, as {0}.", file.Name + ".pub"),
+                FileTrouble.OtherHalf => T("The public file beside it belongs to another key. It gets another name, and the right one is written."),
+                _ => ""
+            } is { Length: > 0 } words) changes.Children.Add(new PanelLine("edit", words));
+        panel.With(changes);
+        panel.Stays([T("The key itself. Every server and Git site still knows it"), file.HasPassphrase ? T("Its passphrase") : T("It still has no passphrase")]);
+        return panel;
     }
 
     /// <summary>A private key goes for good. So the person sees first whether the vault has it, what opens with it, and how to take it in.</summary>

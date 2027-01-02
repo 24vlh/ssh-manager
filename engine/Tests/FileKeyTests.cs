@@ -217,6 +217,30 @@ public sealed class FileKeyTests : Samples
         Assert.Equal(["half.pub", "id of 'mine'", "id of 'mine'.pub"], Directory.GetFiles(Ssh).Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_file_for_PuTTY_comes_alone_because_it_has_both_halves(bool linux)
+    {
+        using var phrase = Password(Pass);
+        using Secret file = KeyFile.WriteForPutty(own, "ana@pc", phrase), second = KeyFile.WriteForPutty(other, "", phrase);
+        void Put(Secret bytes)
+        {
+            if (linux) { using var script = LinuxKeys.Put("mine.ppk", bytes, null); LinuxKeys.Confirm(Encoding.UTF8.GetString(Run("/bin/sh", script.Bytes).Said), "mine.ppk"); }
+            else KeyFolder.Put(Ssh, "mine.ppk", bytes, null);
+        }
+        // A foreign public half beside it is not its business.
+        IO.WriteAllText(At("mine.ppk.pub"), "something of the person\n");
+        Put(file);
+        Put(file);
+        Assert.Equal(file.Bytes.ToArray(), IO.ReadAllBytes(At("mine.ppk")));
+        Assert.Equal(Mine, Rights(At("mine.ppk")));
+        Assert.Equal(Reason.AlreadyThere, Fails(() => Put(second)));
+        Assert.Equal(file.Bytes.ToArray(), IO.ReadAllBytes(At("mine.ppk")));
+        Assert.Equal("something of the person\n", IO.ReadAllText(At("mine.ppk.pub")));
+        Assert.Equal(["mine.ppk", "mine.ppk.pub"], Directory.GetFiles(Ssh).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void A_place_that_protects_no_file_gets_a_key_only_when_the_person_says_so()
     {

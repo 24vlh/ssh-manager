@@ -113,14 +113,14 @@ internal sealed partial class Invented
         return Put(place, files => files.Add(File(place, name, key.Kind, key.Fingerprint["SHA256:".Length..], key.Name, passphrase is not null || key.Protection != Protection.None)));
     }
 
-    public async Task<FilesNow> MakeThere(FilePlace place, string name, KeyKind kind, string comment, Secret? passphrase, string? intoVault, bool evenOpen = false)
+    public async Task<FilesNow> MakeThere(FilePlace place, string name, KeyKind kind, string comment, Secret? passphrase, string? intoVault, bool evenOpen = false, bool forPutty = false)
     {
         await Work();
         MayRefuse();
         MayWrite(evenOpen);
-        Done.Add($"make {place.Name}/{name} {kind}" + (intoVault is null ? "" : " and " + intoVault));
+        Done.Add($"make {place.Name}/{name} {kind}" + (forPutty ? " for PuTTY" : "") + (intoVault is null ? "" : " and " + intoVault));
         const string print = "Nn3WmAdeQw7eRt2YuIo9PaSd4FgHj6KlZx1CvBn8Mm3";
-        string made = kind switch { KeyKind.Rsa => "RSA 4096", KeyKind.Ecdsa => "ECDSA 256", _ => "Ed25519" };
+        string made = KindChoice.WordsOf(kind);
         if (intoVault is not null) Set(Now with { Keys = Now.Keys.Add(Key("made" + Now.Keys.Length, intoVault, made, [], false, passphrase is null ? Protection.None : Protection.Kept, null, print, 0) with { IsInBackup = false }) });
         return Put(place, files => files.Add(File(place, name, made, print, comment, passphrase is not null)));
     }

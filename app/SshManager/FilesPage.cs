@@ -39,7 +39,7 @@ internal sealed class FilesPage
         list.AddColumn(T("Key file"), _ => new RecordTitle("file"), (cell, file) => (cell.Title, cell.Detail) = (file.Name, file.InVault is { Length: > 0 } name ? T("{0}, in your vault as {1}", file.Kind, name) : file.Kind)).SortBy(file => file.Name).Width = 1.4;
         list.AddColumn(T("State"), State).Width = 1.5;
         list.AddText(T("Comment"), file => file.Comment).HideBelow = 900;
-        list.AddStep(Step, T("Repair"), T("Take in…"), T("In your vault"));
+        list.AddStep(Step, T("Make it private…"), T("Fix its lines…"), T("Write .pub…"), T("Fix .pub…"), T("Take in…"), T("In your vault"));
         list.AddMenu(file => T("More for {0}", file.Name), file => Commands(window, file));
         list.Chosen += file => { window.Show(FilePanels.Details(window, file)); };
         list.Activated += file => { window.Open(FilePanels.Details(window, file)); };
@@ -73,7 +73,7 @@ internal sealed class FilesPage
     }
 
     private NextStep? Step(FileNow file) =>
-        file is { CanBeRepaired: true, Trouble.IsEmpty: false } ? new NextStep(T("Repair"), () => FilePanels.Repair(window, file))
+        file is { CanBeRepaired: true, Trouble.IsEmpty: false } ? new NextStep(FilePanels.RepairWords(file), () => FilePanels.Repair(window, file))
         : !window.Desk.Now.IsOpen || file.IsPublicOnly ? null
         : file.InVault is { Length: > 0 } ? NextStep.None(T("In your vault"))
         : new NextStep(T("Take in…"), () => FilePanels.TakeIn(window, file)) { Look = Jsy.Desktop.Look.Quiet };
@@ -88,7 +88,7 @@ internal sealed class FilesPage
             new Command(T("Compare it…"), () => { window.Open(FilePanels.Compare(window, new(file.Name, file.Kind, file.Fingerprint, file.Comment), window.Panel)); }, "compare") { Off = file.Fingerprint.Length == 0 ? T("First check its passphrase") : null },
             new Command(T("Check it…"), () => FilePanels.Check(window, file), "key") { IsHidden = file.IsPublicOnly },
             new Command(T("Take it into the vault…"), () => FilePanels.TakeIn(window, file), "vault") { IsHidden = file.IsPublicOnly, Off = !isOpen ? T("No vault is open") : file.InVault is { Length: > 0 } name ? T("Your vault has it, as {0}", name) : null },
-            new Command(T("Repair it"), () => FilePanels.Repair(window, file), "pathRepair") { IsHidden = file.Trouble.IsEmpty || !file.CanBeRepaired },
+            new Command(T("Repair it…"), () => FilePanels.Repair(window, file), "pathRepair") { IsHidden = file.Trouble.IsEmpty || !file.CanBeRepaired },
             null!,
             new Command(T("Delete…"), () => FilePanels.Delete(window, file), "delete", "Delete") { IsDanger = true, IsHidden = file.IsPublicOnly }
         ];

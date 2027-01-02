@@ -163,6 +163,8 @@ internal sealed class RealJobs(string folder, string servers)
         app.Type("Password", Words);
         app.Type("Once more", Words);
         app.Press("Create the vault");
+        app.Reads("Write down a recovery code");
+        app.Press("Not now");
         app.Reads("There is no key in your vault yet");
         if (key is not null) MakeKey(key);
     }
@@ -172,6 +174,7 @@ internal sealed class RealJobs(string folder, string servers)
         app.Press("Keys");
         app.Press("New key");
         app.Type("Name", name);
+        app.Tick("No passphrase", true);
         app.Press("Make the key");
         app.Reads($"The key {name} is in your vault");
     }
@@ -253,10 +256,13 @@ internal sealed class RealJobs(string folder, string servers)
         app.Type("Once more", Words);
         app.Picture("new-vault");
         app.Press("Create the vault");
+        app.Reads("Write down a recovery code");
+        app.Press("Not now");
         app.Reads("There is no key in your vault yet");
         Must(File.Exists(Vault), "the vault lies in Documents");
         app.Press("Make a key…");
         app.Type("Name", "My site");
+        app.Tick("No passphrase", true);
         app.Press("Make the key");
         app.Reads("The key My site is in your vault");
         app.Picture("key-made");
@@ -345,6 +351,8 @@ internal sealed class RealJobs(string folder, string servers)
         app.Type("Password", Words);
         app.Type("Once more", Words);
         app.Press("Create the vault");
+        app.Reads("Write down a recovery code");
+        app.Press("Not now");
         app.Reads("We found 2 keys and 1 server");
         app.Picture("found");
         app.Press("Take them in");
@@ -390,6 +398,7 @@ internal sealed class RealJobs(string folder, string servers)
         app.Picture("no-key-yet");
         app.Press("Make a key");
         app.Type("Name", "Home");
+        app.Tick("No passphrase", true);
         app.Press("Make the key");
         app.Type($"Password of {name} on this server", "not the password");
         app.Press("Put the key there and connect");
@@ -620,7 +629,6 @@ internal sealed class RealJobs(string folder, string servers)
         app.Press("Keys");
         app.Press("New key");
         app.Type("Name", "Router");
-        app.Tick("Give it a passphrase too", true);
         app.Type("Passphrase", "blue kettle");
         app.Type("Once more", "blue kettle");
         app.Press("Make the key");
@@ -830,7 +838,7 @@ internal sealed class RealJobs(string folder, string servers)
         // One without a passphrase, that the server knows.
         app.Press("Make a key…");
         app.Type("File name", "nas");
-        app.Tick("Protect the file with a passphrase", false);
+        app.Tick("No passphrase", true);
         app.Press("Make the key");
         app.Reads("The key nas lies in This PC");
         File.AppendAllText(Listed, File.ReadAllText(nas + ".pub"));
@@ -917,6 +925,8 @@ internal sealed class RealJobs(string folder, string servers)
         app.Type("Password", Words);
         app.Type("Once more", Words);
         app.Press("Create the vault");
+        app.Reads("Write down a recovery code");
+        app.Press("Not now");
         app.Reads("We found 1 key");
         app.Press("Take them in");
         app.Reads("also lies in a file on this PC");
@@ -997,6 +1007,8 @@ internal sealed class RealJobs(string folder, string servers)
         app.Type("Password", Words);
         app.Type("Once more", Words);
         app.Press("Create the vault");
+        app.Reads("Write down a recovery code");
+        app.Press("Not now");
         // One notice at a time. The next one comes when the person leaves this one.
         app.Reads("SSH Manager runs as administrator");
         app.Press("Leave it");
@@ -1214,7 +1226,7 @@ internal sealed class RealJobs(string folder, string servers)
         app.Choose("Login of this Linux", "root");
         app.Reads("No key file lies here");
         app.Press("Make a key…");
-        app.Tick("Protect the file with a passphrase", false);
+        app.Tick("No passphrase", true);
         app.Type("Name in the vault", "Root key");
         app.Picture("make-root");
         app.Press("Make the key");

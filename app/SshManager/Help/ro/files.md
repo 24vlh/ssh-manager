@@ -6,7 +6,7 @@ Pagina **Pe acest PC** arată cheile care sunt în fișiere: în folderul tău `
 
 - **Verifică…** spune dacă parola cheii este corectă și dacă cele două jumătăți sunt împreună.
 - **Compară-l…** spune dacă două fișiere conțin aceeași cheie, și atunci când au alte nume.
-- **Repară** apare când ssh refuză fișierul: pentru că îl pot citi și alții, pentru că rândurile lui sunt stricate sau pentru că îi lipsește jumătatea publică. Cheia rămâne aceeași.
+- **Repară-l…** apare când ssh refuză fișierul: pentru că îl pot citi și alții, pentru că rândurile lui sunt stricate sau pentru că îi lipsește jumătatea publică. Cheia rămâne aceeași.
 - **Preia în seif…** pune o copie în seiful tău. Fișierul rămâne până îl ștergi.
 
 ## Creează o cheie ca fișier

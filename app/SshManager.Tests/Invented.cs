@@ -263,7 +263,7 @@ internal sealed partial class Invented : IDesk
     public async Task<KeyNow> MakeKey(string name, KeyKind kind, Secret? passphrase, string? comment = null)
     {
         await Work();
-        var key = Key("made" + Now.Keys.Length, name, kind switch { KeyKind.Rsa => "RSA 4096", KeyKind.Ecdsa => "ECDSA 256", _ => "Ed25519" }, [], false, passphrase is null ? Protection.None : Protection.Kept, null, "Mm3NqWe5RtYQw7eRt2YuIo9PaSd4FgHj6KlZx1CvBn8", 0) with { IsInBackup = false, Comment = comment ?? name };
+        var key = Key("made" + Now.Keys.Length, name, KindChoice.WordsOf(kind), [], false, passphrase is null ? Protection.None : Protection.Kept, null, "Mm3NqWe5RtYQw7eRt2YuIo9PaSd4FgHj6KlZx1CvBn8", 0) with { IsInBackup = false, Comment = comment ?? name };
         Set(Now with { Keys = Now.Keys.Add(key) });
         return key;
     }
