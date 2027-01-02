@@ -33,7 +33,7 @@ public class VaultTests : Samples
         IO.WriteAllText(File("text.sshvault"), "just some text that is long enough");
         Assert.Equal(Reason.NotAVault, Fails(() => Open(File("text.sshvault"))));
         byte[] newer = IO.ReadAllBytes(VaultPath);
-        newer[8] = 2;
+        newer[8] = 3;
         IO.WriteAllBytes(File("newer.sshvault"), newer);
         Assert.Equal(Reason.MadeByNewerVersion, Fails(() => Open(File("newer.sshvault"))));
         Assert.Equal(Reason.AlreadyThere, Fails(() => Create(VaultPath)));
@@ -89,6 +89,29 @@ public class VaultTests : Samples
         using var vault = Create(VaultPath);
         AddKey(vault, "marker-of-this-test", "marker-of-this-test"u8.ToArray(), "marker-of-this-test");
         foreach (string end in new[] { "", VaultDisk.Previous }) Assert.Equal(-1, IO.ReadAllBytes(VaultPath + end).AsSpan().IndexOf("marker"u8));
+    }
+
+    [Fact]
+    public void Only_a_vault_that_an_older_program_would_harm_gets_the_higher_version()
+    {
+        using var vault = Create(VaultPath);
+        byte Version() => IO.ReadAllBytes(VaultPath)[8];
+        string key = "", server = "";
+        vault.Change(draft =>
+        {
+            key = draft.Add(new KeyEntry { Name = "One", PrivateFile = new StoredFile("id", draft.Store("first"u8), 5) });
+            server = draft.Add(new ServerEntry { Name = "web", Address = "web.example", Login = "deploy", Key = key });
+        });
+        Assert.Equal(1, Version());
+        vault.Change(draft => draft.Change(vault.Find(key)!, vault.Find(key)!.Current.Key! with { Others = [new(new StoredFile("id.ppk", draft.Store("second"u8), 6))] }));
+        Assert.Equal(2, Version());
+        using (var again = Open(VaultPath)) using (var second = again.Read(again.Find(key)!.Current.Key!.Others.Single().File.Blob)) Assert.Equal("second"u8, second.Bytes);
+        vault.Change(draft => draft.Change(vault.Find(key)!, vault.Find(key)!.Current.Key! with { Others = [], IsLocked = true }));
+        Assert.Equal(2, Version());
+        vault.Change(draft => draft.Change(vault.Find(key)!, vault.Find(key)!.Current.Key! with { IsLocked = false }));
+        Assert.Equal(1, Version());
+        vault.Change(draft => draft.Change(vault.Find(server)!, vault.Find(server)!.Current.Server! with { Ask = AskWhen.EveryTime }));
+        Assert.Equal(2, Version());
     }
 
     [Fact]

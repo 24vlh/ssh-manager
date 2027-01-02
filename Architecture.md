@@ -35,6 +35,7 @@ These promises hold for keys in the vault. A key file on a drive or in a Linux b
 | --- | --- |
 | `engine/Core` | Vault, keys, key files, agent, logins, backups, and what is written for `ssh`, Git and Linux. It knows no window |
 | `engine/Link` | `ssh-link.exe`. It carries bytes between a Linux and the agent, and lets Git sign through it. It holds no secret. When the app is closed it starts it first, and Git in Windows reaches ssh through it for that reason. The file `start` beside it names the app and is missing when the person doesn't want this. It uses the .NET Framework of Windows, because it starts at every login from Linux and has to be there at once |
+| `engine/Starter` | `starter.exe`. Windows starts it at the sign-in in place of the app while the app lies on a drive that can be away. It waits for that same drive, starts the app and ends. It holds no secret |
 | `engine/CommandLine` | `sshm.exe`. The vault on a command line, with the same guards for its memory. Whoever starts it types the password there |
 | `app/Desk` | Every job of the window. It owns the open vault and does one change after the other. Work in a Linux has a turn of its own, so nothing waits for one that doesn't answer. It draws nothing, so its tests do whole jobs with real programs |
 | `app/SshManager` | The window, made of parts of JSY Desktop, and what only Windows can tell |
@@ -53,6 +54,8 @@ These promises hold for keys in the vault. A key file on a drive or in a Linux b
 | One file opens with two keys and shows different content | A check value has to fit first |
 | Somebody learned the password | A new password always makes a new vault key, encrypts everything again and ends the recovery code. The program names the backups that still open with the old one |
 | A newer version made the file | It is refused with these words. Unknown fields are kept |
+| An older version works on a vault with things that it doesn't know | It keeps unknown fields, but it would throw away the files that they name. A vault with several files of one key, with a locked key or with a rule of its own for a server has the next version number, and the older program refuses it |
+| A vault of version 4 is opened | It is read and never changed. Its bytes are authenticated before anything is shown. It becomes a new vault with Argon2id, and an old password that is easily guessed can't be kept. It knew only the fingerprints of servers, so each of them is compared once |
 
 Without the password a file shows that it is a vault, its random ID, its size, and number and day of its recovery code.
 
@@ -106,6 +109,8 @@ It listens on a pipe with a new random name at each start and writes this name i
 | A program lies about the server | `ssh` hands over the proof of the server for this session. The agent checks it and compares the key with the vault |
 | A program names no server | It asks, each time |
 | A server uses the agent that was handed on to it | Refused, except where the person allowed it. Then it asks each time |
+| One server needs more care than the others of a key | A server can have a rule of its own, and it counts there in place of the one of the key. Whoever changes the rule of the key reads which servers differ |
+| Nobody is there when Git or a Linux asks | `ssh-link` starts the app, and the app asks for the password. What it starts is the program that the app itself wrote down, at its full path. An `ssh` that somebody types in a terminal starts nothing |
 | An old `ssh` hands the agent on and doesn't say so | Before 8.9 every use asks |
 | A script signs commits unseen | The first signature with each key in each place asks after every unlock |
 | A yes reaches further than its question | **Allow until I lock** counts for one key at one server for one program, or for signatures with one key in one place. It ends with the lock, also when the answer comes later |
@@ -125,6 +130,8 @@ These jobs work without a vault. The passphrase of a file opens it for one job a
 | --- | --- |
 | A private key goes to a drive that can't protect it, such as a stick with FAT32 | Before the file is written, the window says that everybody who has the drive can read it, and asks. A Linux and a folder of this PC get rights for this account alone |
 | A new file takes the place of another one | A name that is taken is never written over, unless the file is the same |
+| A chosen folder leads out of itself or never ends | Links are not followed, and more than 50,000 files are refused. Files that are no key are counted and never shown. Nothing enters the vault before a yes |
+| A key goes into another vault | That needs the passwords of both vaults. A backup is refused, because it has to stay as it is. What the other vault has already is not doubled |
 | Somebody deletes the only copy of a key | Before that, the window says whether the vault has the same key and offers to take it in. It names the servers and the settings of Git that use the file |
 | The deletion stops in the middle | The private file goes first. What may stay is a public half, which opens nothing, and the window says so |
 | `ssh` refuses a file | The window says why. **Repair it** sets rights, line ends and the public half, and never changes the key. A public half of another key keeps its content under another name |
@@ -143,6 +150,9 @@ One line at the top of `.ssh/config`, one folder beside it, and the settings of 
 | Settings for all servers reach into ours | Each entry sets what matters itself: no forwarding, no shared connection, strict check of the server key |
 | Two accounts at one Git site | A folder can have its own name, address and key. Git gets an `ssh` there that knows only this key |
 | Somebody changes a setting of Git that the program has written | For each setting the program keeps what was there before and what it wrote itself. Every other value belongs to the person and stays |
+| A switch writes something that nobody expected | Before it writes, it shows the lines, made by the same code that writes them |
+| A folder goes from HTTPS to SSH or back | Only its address changes, only at sites whose both addresses are known, and only when nothing else decides it. A password inside an address is never shown, and never carried on |
+| The app lies on a stick, and another stick has the same letter | The starter knows the drive by its number, and starts only the program that it was told. It is there only while the app starts with Windows |
 | The power goes while a file is written | The new file lies on the drive before it takes the place of the old one. That holds for the person's own `.ssh/config` too |
 | The vault is locked while `ssh` gets its servers | A locked vault never counts as an empty one. The servers of that moment stay in `ssh` |
 | Another program holds the settings of this PC at the start | Nothing is written over them. The program looks again every few seconds, and until then it offers no new vault. What is not known yet never counts as empty, so `ssh` keeps its servers |
@@ -152,6 +162,16 @@ One line at the top of `.ssh/config`, one folder beside it, and the settings of 
 | A key goes only into the vault | The file is deleted only after a backup was read from its drive and gives the same bytes, and the file was compared once more. Deleting on an SSD isn't wiping |
 
 **Settings** shows every one of these places under **What these switches change**.
+
+## GitHub
+
+A person can let the app put a key into their account at GitHub. GitHub knows an app by a number, and SSH Manager has none yet. Until then nothing of this is shown, and the app talks to nobody by itself.
+
+| Danger | Guard |
+| --- | --- |
+| The app learns the password of the account | The person signs in on the page of GitHub and types a code there. The app never opens another address, also when an answer names one |
+| The permission reaches too far | It is asked only for what was ticked: to add keys for a login, or keys for signatures. Neither opens code |
+| The permission stays | It lies only in memory and goes when the key is there, the panel closes or the vault locks |
 
 ## A Linux on this PC
 

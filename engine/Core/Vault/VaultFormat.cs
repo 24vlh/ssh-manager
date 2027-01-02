@@ -42,10 +42,10 @@ internal sealed record VaultHead(byte[] Id, byte[] Salt, byte[] Check, Immutable
 /// <summary>An opened vault. The blobs stay encrypted.</summary>
 internal sealed record VaultContent(byte[] Id, ImmutableArray<Door> Doors, VaultData Data, ImmutableDictionary<string, byte[]> Blobs);
 
-/// <summary>The vault file, version 1. FORMAT.md describes it so that another program can read it.</summary>
+/// <summary>The vault file, versions 1 and 2. FORMAT.md describes it so that another program can read it.</summary>
 internal static class VaultFormat
 {
-    public const int Version = 1, IdSize = 16, SaltSize = 32, CheckSize = 32, NonceSize = 12, TagSize = 16, BlobIdSize = 16;
+    public const int Version = 2, IdSize = 16, SaltSize = 32, CheckSize = 32, NonceSize = 12, TagSize = 16, BlobIdSize = 16;
     public const int StartSize = 16, MostHead = 64 * 1024, MostFile = 256 * 1024 * 1024, MostBlob = 16 * 1024 * 1024;
     private const int PasswordParameters = 12 + SaltSize + NonceSize, RecoveryParameters = 12 + SaltSize + NonceSize, WrappedKey = VaultKey.Size + TagSize;
     private static ReadOnlySpan<byte> Magic => "SSHVAULT"u8;
@@ -96,7 +96,7 @@ internal static class VaultFormat
         return CryptographicOperations.FixedTimeEquals(check.Bytes, head.Check);
     }
 
-    // The program relies on these. A file that breaks them was not written by a program that knows version 1.
+    // The program relies on these. A file that breaks them was not written by a program that knows its version.
     private static VaultData Checked(VaultData data, IReadOnlyDictionary<string, byte[]> blobs)
     {
         static ImmutableArray<T> All<T>(ImmutableArray<T> list) => list.IsDefault ? [] : list;
@@ -116,6 +116,10 @@ internal static class VaultFormat
 
     // ---- Writing
 
+    // SSH Manager 1.0.0-rc.1 keeps a field that it doesn't know. But it throws away the files that such a field names, and then nobody opens the vault any more.
+    // It would also use a key that is locked, or one without the question that somebody wants at one server. It refuses a higher version and never writes over it, so only a vault with one of the three gets it.
+    private static int VersionFor(VaultData data) => data.Entries.SelectMany(entry => entry.Versions).Any(version => version.Key is { Others.IsEmpty: false } or { IsLocked: true } || version.Server is { Ask: not null }) ? 2 : 1;
+
     public static byte[] Write(VaultKey key, VaultContent content)
     {
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(content.Data, VaultJson.Default.VaultData);
@@ -130,7 +134,7 @@ internal static class VaultFormat
         if (headLength > MostHead || all > MostFile) throw new Problem(Reason.TooLarge);
         byte[] file = new byte[all], salt = RandomNumberGenerator.GetBytes(SaltSize);
         var start = new Filling(file);
-        using (var check = key.Derive("check", content.Id)) start.Put(Magic).Number(Version).Number(headLength).Put(content.Id).Put(salt).Put(check.Bytes).Put([(byte)content.Doors.Length]);
+        using (var check = key.Derive("check", content.Id)) start.Put(Magic).Number(VersionFor(content.Data)).Number(headLength).Put(content.Id).Put(salt).Put(check.Bytes).Put([(byte)content.Doors.Length]);
         foreach (var door in content.Doors) start.Put([door.Kind]).Number(door.Content.Length).Put(door.Content);
 
         // The key of the body comes from a new random salt at every save, so it is used once and the nonce can stay zero.

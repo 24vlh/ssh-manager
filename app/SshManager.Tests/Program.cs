@@ -1109,6 +1109,29 @@ internal static class Program
             window.Until(() => Panel(window) is null, "The panel did not close.");
             Check(desk.Now.Places.Any(known => known.Name == "Codeberg"), "The site is not in the list.");
         }),
+        ("F4 opens the choice in every kind of field for a path", () =>
+        {
+            using var window = new TestWindow(make(Invented.Usual, default));
+            var main = (MainWindow)window.Window;
+            var key = main.Desk.Now.Keys[0];
+            void Opens(string what)
+            {
+                window.Until(() => Parts<PathField>(window.Window).Any(field => field.IsVisible), "There is no field for " + what + ".");
+                var field = Parts<PathField>(window.Window).First(field => field.IsVisible);
+                field.Editor.Focus();
+                Check(TestWindow.OpensDialog(() => window.Press(Key.F4)), "F4 opens nothing for " + what + ".");
+                Check(System.Windows.Automation.AutomationProperties.GetAcceleratorKey(field.Browse) == "F4", "The button doesn't say F4 for " + what + ".");
+            }
+            main.Open(KeyPanels.GetFiles(main, key));
+            Opens("a folder");
+            main.Open(KeyPanels.ToVault(main, key));
+            Opens("a file");
+            main.Open(VaultPanels.Backup(main));
+            Opens("the folder of the backups");
+            main.Walk(StartPages.New(main));
+            window.Click(Parts<System.Windows.Controls.Button>(main.Front!).First(button => button.IsVisible && button.Content as string == "Change"));
+            Opens("a new file");
+        }),
         ("A person signs in to GitHub, and the key is put there", () =>
         {
             using var window = new TestWindow(make(Invented.Usual, default));
@@ -1144,6 +1167,9 @@ internal static class Program
             desk.AtGitHub.SetResult("mira-north");
             window.Until(() => Panel(window)?.Title == "GitHub has your key now", "Nobody said that the key is there.");
             Equal(0, desk.SignIns, "The sign-in is kept");
+            before = desk.PagesOpened;
+            window.Invoke("See your keys on GitHub");
+            Equal(before + 1, desk.PagesOpened, "The keys at GitHub didn't open");
             Check(desk.Now.Places.Any(place => place.Name == "GitHub" && place.Who == "mira-north"), "GitHub isn't in the list.");
 
             // Whoever leaves ends the sign-in.

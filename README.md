@@ -69,7 +69,7 @@ So that `ssh` and Git find your keys, the app also writes this, each part only w
 | `.ssh\config` in your profile | One line at the top |
 | `.ssh\jsy-ssh-manager` in your profile | Names, addresses and public keys. No private key |
 | The settings of Git for your account | How Git logs in and signs |
-| The programs that start with Windows | SSH Manager, with **Be ready when I sign in to Windows** |
+| The programs that start with Windows | SSH Manager, with **Be ready when I sign in to Windows**. When it lies on a drive that can be away, a small program in your profile waits for that drive and starts it |
 | A Linux that you connected | The same line and folder for `ssh`, one line in `~/.gitconfig`, and two small files in `~/.config/systemd/user`. Tunnels have one more there, and their list, `~/.ssh/jsy-linux/tunnels`, is the one of WSL Manager too |
 
 **Settings**, **What these switches change** shows every file. Each switch takes back what it wrote and leaves everything of yours as it was. Turn all of them off before you delete the folder of the app.
@@ -98,6 +98,7 @@ The first command fetches the packages of [JSY Desktop](https://github.com/24vlh
 | `app/Desk` | Every job of the window, without drawing anything |
 | `engine/Core` | Vault, keys, key files, agent, logins, and what is written for `ssh`, Git and Linux |
 | `engine/Link` | `ssh-link.exe`, a small program between Git or a Linux and the app |
+| `engine/Starter` | A small program that waits for the drive of the app when Windows starts |
 | `engine/CommandLine` | `sshm.exe` |
 | `app/SshManager.Tests`, `app/Desk.Tests`, `engine/Tests` | The tests. `engine/together.sh` tries SSH Manager and WSL Manager in one throwaway Linux |
 | `app/wine` | Where the window is tested without Windows |

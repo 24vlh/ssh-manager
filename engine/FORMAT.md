@@ -1,4 +1,4 @@
-# The vault file, version 1
+# The vault file, versions 1 and 2
 
 A `.sshvault` file is one encrypted file with everything in it. This page is enough to write a program that opens it.
 
@@ -9,7 +9,7 @@ All numbers are unsigned, little endian and 4 bytes long unless something else i
 | Bytes | Content |
 | --- | --- |
 | 8 | `SSHVAULT` |
-| 4 | Version, 1. A program must refuse a higher one |
+| 4 | Version, 1 or 2. A program must refuse a higher one |
 | 4 | Length of the head |
 
 ## Head
@@ -45,6 +45,8 @@ Everything after the head is the body, encrypted with `HKDF(vault key, salt of t
 
 A blob is a file, byte for byte, a passphrase in UTF-8 as it was typed, or the key for the list of uses. It is encrypted with `HKDF(vault key, blob ID, "SSHVAULT1 blob")`, where the salt is the 16 bytes of the ID, a nonce of zeros and no additional data. The list names it by its ID as 32 small hexadecimal digits.
 
+**Version 2** has the same form. A vault gets it while a key in it has `others` or is locked, or a server has `ask`. A program that knows only version 1 would throw away the files that `others` names, use the locked key, or use a key without the question that somebody wants. Every other vault has version 1.
+
 A program must refuse bytes left over in the head or body, a kind of door that occurs twice, a door with a wrong length, a blob that is named and missing, and an entry without a version.
 
 ## List
@@ -76,8 +78,10 @@ A program must refuse bytes left over in the head or body, a kind of door that o
 - `public` is the public key as SSH writes it, in Base64, or empty while nobody knows it. `passphrase` is the ID of a blob. Both files and the passphrase can be absent.
 - `passwordSince` is the day on which the person chose the password. `pc` is the name of the PC that wrote a version. Both are only for show.
 - `usesKey` is the ID of a blob with 32 random bytes from the day on which the vault was made. They are the key for the list of uses that each PC keeps beside the app, in the file `uses-` with the ID of the vault. This list never travels with the vault. The key stays the same after a new password, so a PC can read its list also when the password was changed on another one.
-- `ask` is `ElsewhereOnly` or `EveryTime`.
-- A missing value is empty, false or zero. A missing port is 22. A missing `ask` means `ElsewhereOnly`.
+- `ask` is `ElsewhereOnly` or `EveryTime`. A server can have one too, and then it counts there in place of the one of its key.
+- `isLocked` of a key says that no program may use it until somebody types the password of the vault. Missing means no.
+- `others` of a key lists its other private files, each with `file` (`name`, `blob`, `size`), the ID of a blob with its own `passphrase` and the `folder` that it came from. The key itself has a `folder` too. Folders are only for show.
+- A missing value is empty, false or zero. A missing port is 22. A missing `ask` of a key means `ElsewhereOnly`, and one of a server means that the key decides.
 - Unknown fields are kept.
 
 **Two copies of a vault.** Every version has a random ID. `replaces` names the versions before it, the nearest first and at most 256. A save leaves out every version that another one names. To put two copies together, take all versions of an entry from both and do the same. If several stay, each PC changed the entry without knowing of the other, and the person decides. A removal gives way to a change. The times are only for show.
