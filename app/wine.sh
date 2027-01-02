@@ -43,6 +43,8 @@ part() {
 }
 # A few checks by name need no share.
 case "${1:-widths}" in widths|pictures|review) ;; *) many=1;; esac
+# Every part starts Wine anew. A few screens fill only a few parts, and the others would start for nothing.
+few=$(tr -cd , <<< "${ONLY_SCREENS:-}" | wc -c); [ -n "${ONLY_SCREENS:-}" ] && [ -z "${SHARE:-}" ] && (( few < 8 && many > parts )) && many=$parts
 like; running=0; share=${SHARE:-1/1}
 [ "$share" = 1/1 ] || [ $# -gt 0 ] || { echo "The checks prove together that nothing was left out, so they stay on one computer." >&2; exit 1; }
 for part in $(seq "${share%/*}" "${share#*/}" $many); do

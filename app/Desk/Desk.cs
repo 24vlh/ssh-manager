@@ -129,7 +129,15 @@ public sealed record KeyNow(string Id, string Name, string Kind, ImmutableArray<
 
 /// <summary>One file of a key in the vault. It comes out again as it came in.</summary>
 /// <param name="Format">Null for a public half.</param>
-public sealed record KeptFile(string Name, long Size, KeyFormat? Format = null);
+public sealed record KeptFile(string Name, long Size, KeyFormat? Format = null)
+{
+    /// <summary>It names the file among those of the key.</summary>
+    public string Id { get; init; } = "";
+    /// <summary>The folder that it came from, or empty.</summary>
+    public string Folder { get; init; } = "";
+    /// <summary>Two files of one key can have two passphrases.</summary>
+    public Protection Protection { get; init; }
+}
 
 /// <summary>What leaves the vault as a file.</summary>
 public enum KeyForm
@@ -144,7 +152,11 @@ public enum KeyForm
 
 /// <param name="Name">Another name for the file, or empty for the one that it had.</param>
 /// <param name="WithHalf">The public half goes beside the original.</param>
-public sealed record KeyFilesWanted(string Folder, KeyForm Form = KeyForm.Original, string Name = "", bool WithHalf = true);
+public sealed record KeyFilesWanted(string Folder, KeyForm Form = KeyForm.Original, string Name = "", bool WithHalf = true)
+{
+    /// <summary>One of several original files, by its <see cref="KeptFile.Id"/>. Empty for the one that the key works with.</summary>
+    public string File { get; init; } = "";
+}
 
 public enum FoundState { New, NeedsPassphrase, Known, NotAKey }
 
@@ -455,9 +467,10 @@ public interface IDesk : IKeyFiles
     /// <param name="evenOpen">Also where everybody can read the file, because the person agreed to <see cref="NoRightsProblem"/>.</param>
     Task<ImmutableArray<string>?> WriteFiles(KeyNow key, KeyFilesWanted wanted, Secret? passphrase, Secret? password, bool evenOpen = false);
     /// <summary>The passphrase that the vault keeps for this key. Null when the password of the vault is wrong.</summary>
-    Task<Secret?> ReadPassphrase(string key, Secret password);
+    /// <param name="file">One of its original files. Empty for the one that the key works with.</param>
+    Task<Secret?> ReadPassphrase(string key, Secret password, string file = "");
     /// <summary>The person types the passphrase again from now on. The answer takes it back.</summary>
-    Action ForgetPassphrase(string key);
+    Action ForgetPassphrase(string key, string file = "");
     /// <summary>Delete the file of this key on the PC. The vault and a backup have it. The key proves itself first, so the person is asked for a passphrase that the vault doesn't have.</summary>
     Task PutAway(KeyNow key);
 

@@ -21,4 +21,6 @@ A key works by itself at its own servers. For another server, another login name
 
 ## Get a key out
 
+When you take in a second file of a key that is in the vault already, for example the one for PuTTY, both are kept. The details of the key then show **Its original files**, each with the folder it came from, and give each one back exactly as it was.
+
 The menu of a key has **Get it as a file…**. You get the original file, or one for PuTTY. It asks for the password of the vault: while the vault is open keys work, but none leaves it without the password.

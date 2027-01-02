@@ -42,6 +42,14 @@ internal static class FileScreens
     /// <summary>Every screen by its name in the review, in the order in which a person meets them.</summary>
     public static IEnumerable<(string Name, Action<Screen> Open)> All() =>
     [
+        ("KeyOriginals", screen =>
+        {
+            screen.Page(T("Keys"));
+            Of(screen).Open(KeyPanels.Details(Of(screen), Several(Of(screen))));
+            screen.Wait(200);
+            screen.To(T("Its original files"));
+        }),
+        ("KeyOriginalBack", screen => { screen.Page(T("Keys")); var key = Several(Of(screen)); Of(screen).Open(KeyPanels.Details(Of(screen), key)); Of(screen).Open(KeyPanels.GetFile(Of(screen), key, key.Files[2])); }),
         ("ServerNameMenu", screen => { screen.Press(T("More for {0}", "web-1")); screen.Wait(300); }),
         ("ServerName", screen => { Desk(Of(screen)).Names["Ubuntu"] = NameState.Missing; Of(screen).Open(ServerPanels.Name(Of(screen), Of(screen).Desk.Now.Places.First(place => place.Name == "web-1"))); screen.Wait(200); }),
         ("FilesNoVault", screen => To(screen, FilePlace.ThisPc, Invented.NoVault)),
@@ -86,6 +94,12 @@ internal static class FileScreens
     ];
 
     /// <summary>A Linux whose key files ssh opens itself, and a second login of it.</summary>
+    /// <summary>A key that came in from three files. The one for PuTTY has a passphrase that the vault keeps.</summary>
+    internal static KeyNow Several(MainWindow window) => window.Desk.Now.Keys.First(key => key.Name == "Work") with
+    {
+        Files = [new("work_key", 419, KeyFormat.OpenSsh) { Id = "a", Folder = @"F:\keys" }, new("id_ed25519_client", 464, KeyFormat.OpenSsh) { Id = "b", Folder = @"D:\Old PC\keys", Protection = Protection.Asked }, new("client.ppk", 412, KeyFormat.Putty) { Id = "c", Folder = @"E:\Backup 2024", Protection = Protection.Kept }]
+    };
+
     private static Desk Ways => Invented.Usual with { Pc = Invented.Usual.Pc with { Linux = [new("Ubuntu", true), new("root@Ubuntu", true) { Way = LinuxWay.EachTime, Files = 1 }, new("shop@Ubuntu", true) { Way = LinuxWay.UntilItStops, Files = 2 }] } };
 
     private static void Compare(Screen screen, string name, string with)

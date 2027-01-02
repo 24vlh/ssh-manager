@@ -8,6 +8,8 @@ public sealed class FoundKey : IDisposable
     public required KeyFile Key { get; init; }
     internal Secret Bytes { get; }
     public string? PublicPath { get; init; }
+    /// <summary>It can be a path of a Linux, so it is cut by hand.</summary>
+    private string Folder => Path.LastIndexOfAny(['/', '\\']) is > 0 and var end ? Path[..end] : "";
     internal byte[] PublicBytes { get; init; } = [];
     /// <summary>The .pub beside it belongs to another key, so it stays out.</summary>
     public bool HasOtherHalf { get; internal init; }
@@ -41,6 +43,21 @@ public sealed class FoundKey : IDisposable
         return true;
     }
 
+    /// <summary>The two files have the same content.</summary>
+    public bool IsSameFile(FoundKey other) => Bytes.Bytes.SequenceEqual((other ?? throw new ArgumentNullException(nameof(other))).Bytes.Bytes);
+
+    /// <summary>Keep this file beside those that the vault has of the same key. The key goes on working with the one that it has.</summary>
+    /// <returns>False when the vault has exactly this file already.</returns>
+    public bool AddFileTo(Draft draft, string entry)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        var seen = draft.Entries.First(one => one.Id == entry);
+        var key = seen.Current.Key!;
+        if (key.Originals.Any(one => draft.IsSame(one.File, Bytes.Bytes))) return false;
+        draft.Change(seen, key with { Others = key.Others.Add(new(new(System.IO.Path.GetFileName(Path), draft.Store(Bytes.Bytes), Bytes.Length)) { Folder = Folder, Passphrase = passphrase is null ? null : draft.Store(passphrase.Bytes) }) });
+        return true;
+    }
+
     /// <summary>Copy the files into the vault, byte for byte. The files on the PC stay as they are.</summary>
     /// <param name="half">The entry that has the public half of this key already. It gets the private one and keeps its name.</param>
     public string AddTo(Draft draft, string name, Entry? half = null)
@@ -51,10 +68,10 @@ public sealed class FoundKey : IDisposable
         string? phrase = passphrase is null ? null : draft.Store(passphrase.Bytes);
         if (half is { Current.Key: { } known })
         {
-            draft.Change(half, known with { PrivateFile = own, PublicFile = shown ?? known.PublicFile, Passphrase = phrase });
+            draft.Change(half, known with { PrivateFile = own, Folder = Folder, PublicFile = shown ?? known.PublicFile, Passphrase = phrase });
             return half.Id;
         }
-        return draft.Add(new KeyEntry { Name = name, Public = Public?.Base64 ?? "", Comment = Comment, Added = DateTimeOffset.UtcNow, PrivateFile = own, PublicFile = shown, Passphrase = phrase });
+        return draft.Add(new KeyEntry { Name = name, Public = Public?.Base64 ?? "", Comment = Comment, Added = DateTimeOffset.UtcNow, PrivateFile = own, Folder = Folder, PublicFile = shown, Passphrase = phrase });
     }
 
     public void Dispose() { Bytes.Dispose(); passphrase?.Dispose(); }
@@ -158,9 +175,9 @@ public static class KeyImport
     }
 
     private static string? Known(IEnumerable<Entry> kept, Vault? vault, KeyFile key, Secret file) =>
-        kept.FirstOrDefault(entry => entry.Current.Key is { PrivateFile: { } there } known && there.Size == file.Length && (key.Public is null || known.Public == key.Public.Base64) && Same(vault!, there.Blob, file))?.Id;
+        kept.FirstOrDefault(entry => entry.Current.Key is { } known && (key.Public is null || known.Public == key.Public.Base64) && known.Originals.Any(one => one.File.Size == file.Length && Same(vault!, one.File.Blob, file)))?.Id;
 
-    private static bool Same(Vault vault, string blob, Secret file)
+    internal static bool Same(Vault vault, string blob, Secret file)
     {
         using var kept = vault.Read(blob);
         return kept.Bytes.SequenceEqual(file.Bytes);

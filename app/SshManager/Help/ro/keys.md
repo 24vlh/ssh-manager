@@ -21,4 +21,6 @@ O cheie merge singură la serverele ei. Pentru alt server, alt utilizator sau un
 
 ## Scoate o cheie
 
+Când iei un al doilea fișier al unei chei care este deja în seif, de exemplu cel pentru PuTTY, se păstrează amândouă. Detaliile cheii arată atunci **Fișierele ei originale**, fiecare cu dosarul din care a venit, și îl dau înapoi pe fiecare exact așa cum era.
+
 În meniul unei chei este **Obține-o ca fișier…**. Primești fișierul original sau unul pentru PuTTY. Se cere parola seifului: cât timp seiful este deschis cheile merg, dar niciuna nu iese din el fără parolă.

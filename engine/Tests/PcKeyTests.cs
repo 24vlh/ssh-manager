@@ -89,6 +89,61 @@ public class PcKeyTests : Samples
         Assert.Equal(other, IO.ReadAllBytes(File("id_rsa")));
     }
 
+    /// <summary>Another file of the key can go once the vault and a backup have exactly that file too, and not before.</summary>
+    [Fact]
+    public void Another_file_of_a_key_goes_only_after_it_was_kept()
+    {
+        Put("id_rsa");
+        using var vault = WithKey("id_rsa");
+        string before = Saved(vault);
+        byte[] other = Put("id_rsa", Pass);
+        using (var found = KeyImport.Look([File("id_rsa")], vault)) vault.Change(draft => { Assert.True(found.Keys[0].AddFileTo(draft, vault.Entries.Single().Id)); Assert.False(found.Keys[0].AddFileTo(draft, vault.Entries.Single().Id)); });
+        var there = Assert.Single(KeysOnPc.Look(vault, [Folder]));
+        Assert.True(there.IsSame);
+        Assert.Equal(Reason.NotInBackup, Fails(() => KeysOnPc.PutAway(vault, there, before)));
+        KeysOnPc.PutAway(vault, there, Saved(vault));
+        Assert.False(IO.Exists(File("id_rsa")));
+        var key = vault.Entries.Single().Current.Key!;
+        KeyExport.Write(vault, key.With(key.Others.Single()), Folder, withPublic: false);
+        Assert.Equal(other, IO.ReadAllBytes(File("id_rsa")));
+        Assert.Equal(Proof.Good, KeyProof.Of(vault).Single().Proof);
+    }
+
+    /// <summary>Two PCs each take in one more file. Whichever state the person chooses, both files stay.</summary>
+    [Fact]
+    public void Files_from_two_PCs_and_from_a_copy_stay_together()
+    {
+        byte[] first = Put("id_rsa");
+        using var vault = WithKey("id_rsa");
+        using var copy = vault.OpenCopy(Saved(vault));
+        void Take(Vault to, string name, string passphrase)
+        {
+            Put(name, passphrase);
+            using var found = KeyImport.Look([File(name)], to);
+            to.Change(draft => found.Keys[0].AddFileTo(draft, to.Entries.Single().Id));
+        }
+        Take(vault, "here", Pass);
+        Take(copy, "there", Pass);
+        var line = Assert.Single(new Comparison(vault, copy).Lines);
+        Assert.Equal(Difference.Changed, line.Kind);
+
+        vault.PutTogether(copy.Path);
+        var entry = vault.Entries.Single();
+        Assert.Equal(2, entry.Choices.Length);
+        vault.Change(draft => draft.Change(entry, draft.Together(entry.Choices[0].Key!, entry.Choices[1].Key!)));
+        Assert.Equal(["here", "id_rsa", "there"], vault.Entries.Single().Current.Key!.Originals.Select(one => one.File.Name).Order());
+
+        // Into a vault of its own they come with their content.
+        using var other = Create(File("other.sshvault"));
+        var with = new Comparison(other, vault);
+        with.Take(with.Lines);
+        var all = other.Entries.Single().Current.Key!.Originals.ToArray();
+        using (var bytes = other.Read(all[0].File.Blob)) Assert.Equal(first, bytes.Bytes.ToArray());
+        Assert.Equal(3, all.Length);
+        foreach (var one in all) other.Read(one.File.Blob).Dispose();
+        Assert.Empty(new Comparison(other, vault).Lines);
+    }
+
     [Fact]
     public void A_file_that_changed_after_the_look_stays()
     {

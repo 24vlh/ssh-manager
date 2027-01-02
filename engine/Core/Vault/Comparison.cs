@@ -66,7 +66,7 @@ public sealed class Comparison
         var state = line.There!;
         string id = IsSameVault || line.Kind == Difference.Changed ? line.Id : EntryVersion.NewId();
         foreach (var entry in there.Entries.Where(entry => entry.Current == state)) places[entry.Id] = id;
-        if (state.Key is { } key) state = state with { Key = key with { PrivateFile = Bring(draft, key.PrivateFile), PublicFile = Bring(draft, key.PublicFile), Passphrase = key.Passphrase is { } blob ? Bring(draft, blob) : null } };
+        if (state.Key is { } key) state = state with { Key = key with { PrivateFile = Bring(draft, key.PrivateFile), PublicFile = Bring(draft, key.PublicFile), Passphrase = Bring(draft, key.Passphrase), Others = [.. key.Others.Select(one => one with { File = Bring(draft, one.File)!, Passphrase = Bring(draft, one.Passphrase) })] } };
         else if (state.Server is { } server) state = state with { Server = server with { Key = Own(draft, places, server.Key), Through = Own(draft, places, server.Through) } };
         draft.BringBack(id, state);
     }
@@ -83,8 +83,10 @@ public sealed class Comparison
 
     private StoredFile? Bring(Draft draft, StoredFile? file) => file is null ? null : file with { Blob = Bring(draft, file.Blob) };
 
-    private string Bring(Draft draft, string blob)
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(blob))]
+    private string? Bring(Draft draft, string? blob)
     {
+        if (blob is null) return null;
         using var open = there.Read(blob);
         return draft.Store(open.Bytes);
     }
@@ -95,9 +97,10 @@ public sealed class Comparison
     private bool Same(EntryVersion own, EntryVersion other)
     {
         if (own.Key is { } one && other.Key is { } two)
-            return one with { PrivateFile = null, PublicFile = null, Passphrase = null, Added = default, More = null } == two with { PrivateFile = null, PublicFile = null, Passphrase = null, Added = default, More = null }
+            return one with { PrivateFile = null, PublicFile = null, Passphrase = null, Others = [], Added = default, More = null } == two with { PrivateFile = null, PublicFile = null, Passphrase = null, Others = [], Added = default, More = null }
                 && one.PrivateFile?.Name == two.PrivateFile?.Name && one.PublicFile?.Name == two.PublicFile?.Name
-                && Same(one.PrivateFile?.Blob, two.PrivateFile?.Blob) && Same(one.PublicFile?.Blob, two.PublicFile?.Blob) && Same(one.Passphrase, two.Passphrase);
+                && Same(one.PrivateFile?.Blob, two.PrivateFile?.Blob) && Same(one.PublicFile?.Blob, two.PublicFile?.Blob) && Same(one.Passphrase, two.Passphrase)
+                && one.Others.Length == two.Others.Length && one.Others.Zip(two.Others).All(both => (both.First.File.Name, both.First.Folder) == (both.Second.File.Name, both.Second.Folder) && Same(both.First.File.Blob, both.Second.File.Blob) && Same(both.First.Passphrase, both.Second.Passphrase));
         if (own.Server is { } first && other.Server is { } second)
             return first with { Key = null, Through = null, HostKeys = [], Added = default, More = null } == second with { Key = null, Through = null, HostKeys = [], Added = default, More = null }
                 && first.HostKeys.Select(host => host.Public).Order().SequenceEqual(second.HostKeys.Select(host => host.Public).Order())

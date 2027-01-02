@@ -148,6 +148,55 @@ public sealed class KeyJobTests : DeskTest
         Assert.All(await desk.Look([Pc.SshFolder]), thing => Assert.Equal(FoundState.Known, thing.State));
     }
 
+    /// <summary>Three files of one key, from three folders, with two passphrases. None makes a second key, and none is lost.</summary>
+    [Fact]
+    public async Task Several_files_of_one_key_are_all_kept_and_each_comes_back_as_it_was()
+    {
+        using var key = KeyFileAt(File("work_key"), "work");
+        string old = Directory.CreateDirectory(Path.Combine(Folder, "old")).FullName, to = Directory.CreateDirectory(Path.Combine(Folder, "out")).FullName;
+        string closed = Path.Combine(old, "work_key"), putty = Path.Combine(old, "work.ppk"), twin = Path.Combine(old, "twin");
+        using (Secret blue = Typed("blue kettle"), red = Typed("red kettle"))
+        {
+            using (var file = KeyFile.Write(key, "work", blue)) System.IO.File.WriteAllBytes(closed, file.Bytes.ToArray());
+            using (var file = KeyFile.WritePutty(key, "work", red)) System.IO.File.WriteAllBytes(putty, file.Bytes.ToArray());
+        }
+        System.IO.File.Copy(File("work_key"), twin);
+        var desk = await Opened();
+        // Two in one look, the third one later. The same content twice is one file.
+        var found = await desk.Look([File("work_key"), closed, twin]);
+        Assert.Equal([FoundState.New, FoundState.NeedsPassphrase, FoundState.Known], found.Select(thing => thing.State));
+        Assert.EndsWith("Another file of the key work_key", found[1].Detail, StringComparison.Ordinal);
+        Assert.Null(await desk.TakeIn([found[0].Id, found[1].Id], new Dictionary<string, Secret> { [found[1].Id] = Typed("blue kettle") }));
+        found = await desk.Look([old]);
+        Assert.Equal(["twin", "work_key"], found.Where(thing => thing.State == FoundState.Known).Select(thing => thing.Name).Order());
+        var more = found.Single(thing => thing.State == FoundState.NeedsPassphrase);
+        Assert.Equal(more.Id, await desk.TakeIn([more.Id], new Dictionary<string, Secret> { [more.Id] = Typed("blue kettle") }));
+        Assert.Null(await desk.TakeIn([more.Id], new Dictionary<string, Secret> { [more.Id] = Typed("red kettle") }));
+        var now = Assert.Single(desk.Now.Keys);
+        var files = now.Files.Where(file => file.Format is not null).ToArray();
+        Assert.Equal([("work_key", Pc.SshFolder, Protection.None), ("work_key", old, Protection.Kept), ("work.ppk", old, Protection.Kept)], files.Select(file => (file.Name, file.Folder, file.Protection)));
+        Assert.Equal(Protection.None, now.Protection);
+
+        // After a new start as well, each gives the same bytes and its own passphrase.
+        await desk.DisposeAsync();
+        desk = Start();
+        Assert.True(await desk.Open(Typed()));
+        Assert.True(await desk.Try(desk.Now.Keys[0], null));
+        Assert.Equal(["a", "a.pub"], (await desk.WriteFiles(now, new(to, Name: "a") { File = files[1].Id }, null, Typed()))!.Value.Order());
+        Assert.Equal(["work.ppk"], (await desk.WriteFiles(now, new(to, WithHalf: false) { File = files[2].Id }, null, Typed()))!.Value);
+        Assert.Equal(System.IO.File.ReadAllBytes(closed), System.IO.File.ReadAllBytes(Path.Combine(to, "a")));
+        Assert.Equal(System.IO.File.ReadAllBytes(putty), System.IO.File.ReadAllBytes(Path.Combine(to, "work.ppk")));
+        Assert.Null(await desk.WriteFiles(now, new(to) { File = files[2].Id }, null, Typed("wrong password here")));
+        using (var kept = await desk.ReadPassphrase(now.Id, Typed(), files[2].Id)) Assert.True(kept!.Bytes.SequenceEqual("red kettle"u8));
+        var back = desk.ForgetPassphrase(now.Id, files[2].Id);
+        Assert.Equal([Protection.None, Protection.Kept, Protection.Asked], desk.Now.Keys[0].Files.Where(file => file.Format is not null).Select(file => file.Protection));
+        back();
+        using (var kept = await desk.ReadPassphrase(now.Id, Typed(), files[2].Id)) Assert.NotNull(kept);
+        desk.Remove(now.Id)();
+        Assert.Equal(4, desk.Now.Keys[0].Files.Length);
+        await Refused(() => desk.WriteFiles(now, new(to) { File = "gone" }, null, Typed()));
+    }
+
     [Fact]
     public async Task The_comment_changes_only_the_public_half()
     {

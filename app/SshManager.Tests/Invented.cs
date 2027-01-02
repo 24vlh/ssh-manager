@@ -383,20 +383,23 @@ internal sealed partial class Invented : IDesk
     {
         await Work();
         Wanted = wanted;
-        string name = wanted.Name.Length > 0 ? wanted.Name : key.Files[0].Name.Replace(".pub", "", StringComparison.Ordinal);
+        string name = wanted.Name.Length > 0 ? wanted.Name : key.Files.First(file => wanted.File.Length == 0 || file.Id == wanted.File).Name.Replace(".pub", "", StringComparison.Ordinal);
         if (wanted.Form == KeyForm.Half) return [name + ".pub"];
         if (password is null || Text(password) != Password) return null;
         MayWrite(evenOpen);
         return wanted.Form == KeyForm.Putty ? [wanted.Name.Length > 0 ? name : name + ".ppk"] : wanted.WithHalf ? [name, name + ".pub"] : [name];
     }
 
-    public async Task<Secret?> ReadPassphrase(string key, Secret password)
+    /// <summary>Of which of its files the passphrase was read last.</summary>
+    public string? ReadOf { get; private set; }
+    public async Task<Secret?> ReadPassphrase(string key, Secret password, string file = "")
     {
         await Work();
+        ReadOf = file;
         return Text(password) == Password ? Secret.FromText(Passphrase) : null;
     }
 
-    public Action ForgetPassphrase(string key)
+    public Action ForgetPassphrase(string key, string file = "")
     {
         var before = Now;
         var its = Now.Keys.First(one => one.Id == key);

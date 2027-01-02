@@ -24,7 +24,18 @@ internal static class KeyPanels
         parts.Children.Add(new Fact(T("Kind"), key.Kind));
         parts.Children.Add(new Fingerprint(T("Fingerprint"), key.Fingerprint));
         parts.Children.Add(new Fact(T("In the vault since"), Lang.Date(key.Added)));
-        foreach (var file in key.Files) parts.Children.Add(new PanelLine(file.Format is null ? "publicKey" : "privateKey", file.Name, file.Format is { } its ? FilePanels.FormOf(its, file.Size) : T("Its public half, {0} bytes", file.Size)));
+        KeptFile[] whole = [.. key.Files.Where(file => file.Format is not null)];
+        if (whole.Length > 1)
+        {
+            parts.Children.Add(Words.Section(T("Its original files")));
+            parts.Children.Add(Words.Small(T("This key came in from several files. Each one is kept as it was.")));
+            foreach (var file in whole)
+            {
+                string its = FilePanels.FormOf(file.Format!.Value, file.Size);
+                parts.Children.Add(new PanelLine("privateKey", file.Name, file.Folder.Length > 0 ? T("{0}. From {1}", its, file.Folder) : its, new Command(T("Get it back…"), () => { window.Open(GetFile(window, key, file)); }).Button(Look.Link)));
+            }
+        }
+        else foreach (var file in key.Files) parts.Children.Add(new PanelLine(file.Format is null ? "publicKey" : "privateKey", file.Name, file.Format is { } kind ? FilePanels.FormOf(kind, file.Size) : T("Its public half, {0} bytes", file.Size)));
         var panel = new SidePanel { Title = key.Name, HelpSubject = "keys", Body = parts, Menu = new MenuButton(T("More for {0}", key.Name), () => KeysPage.Commands(window, key)) };
         var save = form.Submit(T("Save changes"), () => { window.Desk.Change(key with { Name = name.Text.Trim(), Comment = comment.Text.Trim(), AsksEachTime = asks.IsChecked == true }); window.ClosePanel(); });
         void See() => save.Off = form.IsChanged ? null : T("Nothing was changed.");
@@ -117,7 +128,7 @@ internal static class KeyPanels
         panel.SetCommands(new Command(T("Cancel"), window.ClosePanel), list.Command(T("Take them in"), async (chosen, passphrases) =>
         {
             if (await window.Desk.TakeIn(chosen, passphrases) is { } wrong) return wrong;
-            if (from is null) window.Finish(T("{0} new in your vault", Seen(window.Desk.Now).Except(before).Count()), T("A passphrase that you left out is asked for when the key is used."));
+            if (from is null) window.Finish(Seen(window.Desk.Now).Except(before).Count() is > 0 and var fresh ? T("{0} new in your vault", fresh) : T("The files are kept with their keys"), T("A passphrase that you left out is asked for when the key is used."));
             else
             {
                 // The way goes on in the panel that needs a key.
@@ -181,6 +192,37 @@ internal static class KeyPanels
         return panel;
     }
 
+    /// <summary>One of several files that this key came in from, exactly as it was.</summary>
+    public static SidePanel GetFile(MainWindow window, KeyNow key, KeptFile file)
+    {
+        var folder = new PathField(T("_Folder"), PathMode.Folder, T("key files")) { IsWritten = true };
+        var name = new TextBox { Text = file.Name };
+        var nameField = new Field(T("_File name"), name, T("Leave it as it is, or give the file another name."));
+        var password = new SecretField(T("_Password of the vault {0}", window.Desk.Now.Vault!.Name));
+        var form = new Form(folder, new Summary(T("File name"), () => name.Text.Trim(), nameField), password);
+        form.Check(nameField, () => FilePanels.WrongName(name.Text.Trim()));
+        var panel = new SidePanel { Title = T("Get {0} back", file.Name), Detail = key.Name, Previous = window.Panel, HelpSubject = "keys", Body = new Stack(form, Words.Small(T("The key stays in the vault as well."))) };
+        panel.SetCommands(new Command(T("Cancel"), window.ClosePanel), form.Submit(T("Save the file there"), async () =>
+        {
+            using var known = password.Taken();
+            var wanted = new KeyFilesWanted(folder.Value, Name: name.Text.Trim() == file.Name ? "" : name.Text.Trim(), WithHalf: false) { File = file.Id };
+            bool isWrong = false;
+            var made = await FilePanels.Written<object>(window, async evenOpen =>
+            {
+                var written = await window.Desk.WriteFiles(key, wanted, null, known, evenOpen);
+                isWrong = written is null;
+                return written;
+            });
+            if (isWrong) password.Wrong();
+            if (made is not System.Collections.Immutable.ImmutableArray<string> files) return;
+            bool isOpen = file.Protection == Protection.None;
+            // Each file can have a passphrase of its own, and without it the file is worth nothing.
+            window.Finish(T("{0} is in {1}", files[0], folder.Value), isOpen ? T("Nothing protects {0}. Delete it when you no longer need it.", files[0]) : T("It is the same as it was. Its passphrase protects it."),
+                file.Protection == Protection.Kept ? new Command(T("Show its passphrase…"), () => { window.Open(Passphrase(window, key, file)); }) : null, isOpen ? Outcome.Warning : Outcome.Verified);
+        }));
+        return panel;
+    }
+
     /// <summary>The vault has nothing else of this key, so there is nothing to choose except the place.</summary>
     public static async Task SaveHalf(MainWindow window, KeyNow key)
     {
@@ -189,7 +231,8 @@ internal static class KeyPanels
     }
 
     /// <summary>The passphrase that the vault keeps. Once the person has seen it, the vault can forget it. Before that nobody could be sure that anyone still knows it.</summary>
-    public static SidePanel Passphrase(MainWindow window, KeyNow key)
+    /// <param name="file">One of its original files. Null for the one that the key works with.</param>
+    public static SidePanel Passphrase(MainWindow window, KeyNow key, KeptFile? file = null)
     {
         var password = new SecretField(T("_Password of the vault {0}", window.Desk.Now.Vault!.Name));
         var form = new Form(password);
@@ -197,15 +240,15 @@ internal static class KeyPanels
         panel.SetCommands(new Command(T("Cancel"), window.ClosePanel), form.Submit(T("Show the passphrase"), async () =>
         {
             using var typed = password.Taken();
-            if (await window.Desk.ReadPassphrase(key.Id, typed) is not { } kept) password.Wrong();
+            if (await window.Desk.ReadPassphrase(key.Id, typed, file?.Id ?? "") is not { } kept) password.Wrong();
             else
-                using (var shown = kept.ForWindow()) window.Open(Passphrase(window, key, shown.ToText()));
+                using (var shown = kept.ForWindow()) window.Open(Passphrase(window, key, shown.ToText(), file));
         }));
         return panel;
     }
 
     /// <param name="words">The passphrase, for the time that this panel is open.</param>
-    public static SidePanel Passphrase(MainWindow window, KeyNow key, string words)
+    public static SidePanel Passphrase(MainWindow window, KeyNow key, string words, KeptFile? file = null)
     {
         var fact = new Fact(T("Passphrase"), words) { IsSecret = true, CanCopy = true };
         // The password was typed for exactly this, so it shows without another press.
@@ -217,7 +260,7 @@ internal static class KeyPanels
         };
         panel.SetCommands(new Command(T("Let the vault forget it"), () =>
         {
-            var back = window.Desk.ForgetPassphrase(key.Id);
+            var back = window.Desk.ForgetPassphrase(key.Id, file?.Id ?? "");
             window.Finish(T("The vault has forgotten the passphrase of {0}", key.Name), T("Without it nobody can use the key, and we can't show it any more."), new Command(T("Undo"), back, "undo"));
         }), new Command(T("Close"), window.ClosePanel));
         return panel;

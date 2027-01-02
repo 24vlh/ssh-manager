@@ -38,7 +38,7 @@ public sealed partial class RealDesk
     }
 
     private ImmutableArray<KeptFile> FilesOf(Vault open, KeyEntry key) =>
-        [.. key.PrivateFile is { } own ? [new KeptFile(own.Name, own.Size, LookInto(open, own).Format)] : Array.Empty<KeptFile>(), .. key.PublicFile is { } shown ? [new KeptFile(shown.Name, shown.Size)] : Array.Empty<KeptFile>()];
+        [.. key.Originals.Select(one => LookInto(open, one.File) is var its ? new KeptFile(one.File.Name, one.File.Size, its.Format) { Id = one.File.Blob, Folder = one.Folder, Protection = one.Passphrase is not null ? Protection.Kept : its.HasPassphrase ? Protection.Asked : Protection.None } : null!), .. key.PublicFile is { } shown ? [new KeptFile(shown.Name, shown.Size)] : Array.Empty<KeptFile>()];
 
     private ImmutableArray<KeyNow> MakeKeys(Vault open, IReadOnlyList<Entry> entries)
     {
@@ -121,10 +121,22 @@ public sealed partial class RealDesk
         {
             string which = "key " + Number(things.Count), kind = key.Public is { } known ? Sentences.Of(known) : T("kind not known yet");
             string detail = key.Key.Format == KeyFormat.Putty ? T("{0}, {1}, made with PuTTY", Path.GetFileName(key.Path), kind) : $"{Path.GetFileName(key.Path)}, {kind}";
-            string? own = key.Entry ?? open.Entries.Whole(key.Public)?.Id;
-            if (own is not null)
+            if (key.Entry is { } own)
             {
                 things.Add(new(which, Path.GetFileName(key.Path), T("In your vault already, as {0}", open.Find(own)!.Current.Key!.Name), FoundState.Known));
+                continue;
+            }
+            if (keys.Values.FirstOrDefault(key.IsSameFile) is { } twin)
+            {
+                things.Add(new(which, Path.GetFileName(key.Path), T("The same file as {0}", twin.Path), FoundState.Known));
+                continue;
+            }
+            // Another file of one key comes to that key and makes no second one.
+            string? main = open.Entries.Whole(key.Public)?.Current.Key!.Name ?? (key.Public is null ? null : keys.FirstOrDefault(one => key.Public.Equals(one.Value.Public)) is { Key: { } first } ? things.First(thing => thing.Id == first).Name : null);
+            if (main is not null)
+            {
+                keys[which] = key;
+                things.Add(new(which, Path.GetFileName(key.Path), T("{0}. Another file of the key {1}", detail, main), key.NeedsPassphrase ? FoundState.NeedsPassphrase : FoundState.New) { IsOpen = !key.Key.IsEncrypted });
                 continue;
             }
             // Its public half waits in the vault already, and the entry keeps its name.
@@ -204,8 +216,10 @@ public sealed partial class RealDesk
             var own = new Dictionary<string, string>();
             foreach (var (which, key) in keys)
             {
-                string id = key.Public is { } shown && own.TryGetValue(shown.Base64, out string? same) ? same : key.AddTo(draft, all.Names[which], draft.Entries.Half(key.Public));
-                if (key.Public is { } mine) own[mine.Base64] = id;
+                // An old file can show only with its passphrase which key it is.
+                if (draft.Entries.Whole(key.Public) is { } same) key.AddFileTo(draft, same.Id);
+                // The file that would have given the name may have stayed out.
+                else key.AddTo(draft, FreeName(all.Names[which], draft.Entries.Select(entry => entry.Current.Key?.Name).OfType<string>(), " "), draft.Entries.Half(key.Public));
             }
             foreach (var entry in draft.Entries) if (entry.Current.Key is { Public.Length: > 0, IsWhole: true } there) own.TryAdd(there.Public, entry.Id);
             // The whole key may have come in with the same press.
@@ -342,14 +356,18 @@ public sealed partial class RealDesk
         return () => DoNow(back);
     }
 
-    public Action ForgetPassphrase(string key)
+    public Action ForgetPassphrase(string key, string file = "")
     {
         Action back = () => { };
         DoNow(() =>
         {
             var open = Open();
             var entry = Find(open, key);
-            var undo = open.ChangeWithReturn([entry], draft => draft.Change(entry, entry.Current.Key! with { Passphrase = null }));
+            var undo = open.ChangeWithReturn([entry], draft =>
+            {
+                var its = entry.Current.Key!;
+                draft.Change(entry, file.Length == 0 || file == its.PrivateFile?.Blob ? its with { Passphrase = null } : its with { Others = [.. its.Others.Select(one => one.File.Blob == file ? one with { Passphrase = null } : one)] });
+            });
             // It was opened for use, and from now on the person is asked.
             agent.CloseKeys();
             back = () =>
@@ -368,7 +386,7 @@ public sealed partial class RealDesk
         ArgumentNullException.ThrowIfNull(wanted);
         var open = Open();
         if (wanted.Form != KeyForm.Half && !(password is not null && Knows(open, password))) return null;
-        var entry = Find(open, key.Id).Current.Key!;
+        var entry = OnlyWith(Find(open, key.Id).Current.Key!, wanted.File);
         string? called = wanted.Name.Trim() is { Length: > 0 } name ? name : null;
         IReadOnlyList<string> made = wanted.Form switch
         {
@@ -379,11 +397,13 @@ public sealed partial class RealDesk
         return [.. made.Select(path => Path.GetFileName(path))];
     });
 
-    public Task<Secret?> ReadPassphrase(string key, Secret password) => Do(() =>
+    private static KeyEntry OnlyWith(KeyEntry key, string file) => file.Length == 0 ? key : key.With(key.Originals.FirstOrDefault(one => one.File.Blob == file) ?? throw new DeskProblem(T("The vault doesn't have this file any more.")));
+
+    public Task<Secret?> ReadPassphrase(string key, Secret password, string file = "") => Do(() =>
     {
         var open = Open();
         if (!Knows(open, password)) return null;
-        return Find(open, key).Current.Key!.Passphrase is { } kept ? open.Read(kept) : throw new DeskProblem(T("The vault doesn't have this passphrase any more."));
+        return OnlyWith(Find(open, key).Current.Key!, file).Passphrase is { } kept ? open.Read(kept) : throw new DeskProblem(T("The vault doesn't have this passphrase any more."));
     });
 
     public async Task PutAway(KeyNow key)

@@ -30,6 +30,7 @@ public sealed record KeyProof(string Id, string Name, Proof Proof, Problem? Why 
     private static Proof Look(Vault vault, KeyEntry key)
     {
         if (key.PublicFile is { } half) vault.Read(half.Blob).Dispose();
+        foreach (var other in key.Others) vault.Read(other.File.Blob).Dispose();
         if (key.PrivateFile is not { } own) return Proof.PublicOnly;
         using var bytes = vault.Read(own.Blob);
         var read = KeyFile.Read(bytes.Bytes) ?? throw new Problem(Reason.NotAKey, key.Name);

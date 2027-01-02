@@ -114,7 +114,12 @@ internal static class Program
             if (typed.Length > 0 && !key.Unlock(typed)) Console.Error.WriteLine($"{key.Path}: {Words.Of(new Problem(Reason.WrongPassphrase))} The file is kept without it.");
         }
         if (fresh.Length == 0) { Console.WriteLine("No new keys."); return; }
-        vault.Change(draft => { foreach (var key in fresh) key.AddTo(draft, Path.GetFileNameWithoutExtension(key.Path)); });
+        vault.Change(draft => { 
+            // Another file of a key that is there already belongs to that key.
+            foreach (var key in fresh)
+                if (draft.Entries.Whole(key.Public) is { } own) key.AddFileTo(draft, own.Id);
+                else key.AddTo(draft, Path.GetFileNameWithoutExtension(key.Path), draft.Entries.Half(key.Public));
+        });
         foreach (var key in fresh) Console.WriteLine($"{key.Path}: added");
     }
 

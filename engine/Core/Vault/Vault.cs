@@ -597,6 +597,28 @@ public sealed class Draft
         return id;
     }
 
+    /// <summary>Two files of this vault with the same content. Each has an ID of its own, so only the content says it.</summary>
+    internal bool IsSame(StoredFile one, ReadOnlySpan<byte> bytes)
+    {
+        if (one.Size != bytes.Length || !content.Blobs.TryGetValue(one.Blob, out byte[]? blob)) return false;
+        using var open = VaultFormat.Open(key, one.Blob, blob);
+        return open.Bytes.SequenceEqual(bytes);
+    }
+
+    /// <summary>The key with the private files that another state of it has too. Two PCs can each have taken in one, and none gets lost when the person chooses a state.</summary>
+    public KeyEntry Together(KeyEntry chosen, KeyEntry other)
+    {
+        ArgumentNullException.ThrowIfNull(chosen);
+        ArgumentNullException.ThrowIfNull(other);
+        if (!chosen.IsWhole || chosen.Public != other.Public) return chosen;
+        foreach (var one in other.Originals)
+        {
+            using var bytes = VaultFormat.Open(key, one.File.Blob, content.Blobs[one.File.Blob]);
+            if (!chosen.Originals.Any(own => IsSame(own.File, bytes.Bytes))) chosen = chosen with { Others = chosen.Others.Add(one) };
+        }
+        return chosen;
+    }
+
     public string Add(KeyEntry entry) => Put(EntryVersion.NewId(), [], entry, null);
     public string Add(ServerEntry entry) => Put(EntryVersion.NewId(), [], null, entry);
 

@@ -11,6 +11,16 @@ public sealed record StoredFile(string Name, string Blob, int Size)
     [JsonExtensionData] public Dictionary<string, JsonElement>? More { get; set; }
 }
 
+/// <summary>Another private file of a key that is in the vault already, for example the one for PuTTY. It keeps its own passphrase, because two files of one key can have two.</summary>
+public sealed record KeyOriginal(StoredFile File)
+{
+    /// <summary>The folder that it came from. Only for show.</summary>
+    public string Folder { get; init; } = "";
+    /// <summary>The blob with its passphrase, or null when the vault doesn't know it.</summary>
+    public string? Passphrase { get; init; }
+    [JsonExtensionData] public Dictionary<string, JsonElement>? More { get; set; }
+}
+
 public enum AskWhen { ElsewhereOnly, EveryTime }
 
 /// <summary>An SSH key. Its files and its passphrase are blobs, so this part holds no secret.</summary>
@@ -23,6 +33,12 @@ public sealed record KeyEntry
     /// <summary>Null when the vault has only the public half. Such a key is good for comparing and opens nothing.</summary>
     public StoredFile? PrivateFile { get; init; }
     public StoredFile? PublicFile { get; init; }
+    /// <summary>The folder that the private file came from. Only for show, and empty for a key that was made here.</summary>
+    public string Folder { get; init; } = "";
+    /// <summary>The other private files of this key, each as it was. The key works with <see cref="PrivateFile"/>.</summary>
+    public ImmutableArray<KeyOriginal> Others { get => others; init => others = value.IsDefault ? [] : value; }
+    // A vault from before has no such list, and nobody who reads it has to think of that.
+    private readonly ImmutableArray<KeyOriginal> others = [];
     /// <summary>The blob with the passphrase, or null when the person wants to be asked.</summary>
     public string? Passphrase { get; init; }
     public AskWhen Ask { get; init; }
@@ -34,6 +50,16 @@ public sealed record KeyEntry
 
     /// <summary>The vault has the private half, so it can use the key and give it back.</summary>
     [JsonIgnore] public bool IsWhole => PrivateFile is not null;
+
+    /// <summary>All private files, the one that works first.</summary>
+    [JsonIgnore] public IEnumerable<KeyOriginal> Originals => PrivateFile is { } own ? [new KeyOriginal(own) { Folder = Folder, Passphrase = Passphrase }, .. Others] : [];
+
+    /// <summary>The key as if it had only this one of its files. Its public half goes beside it, so it gets the same name.</summary>
+    public KeyEntry With(KeyOriginal one)
+    {
+        ArgumentNullException.ThrowIfNull(one);
+        return one.File.Blob == PrivateFile?.Blob ? this : this with { PrivateFile = one.File, Passphrase = one.Passphrase, Folder = one.Folder, PublicFile = PublicFile is { } half ? half with { Name = one.File.Name + ".pub" } : null, Others = [] };
+    }
 }
 
 /// <summary>A key by which a server proves itself.</summary>
@@ -98,7 +124,7 @@ public sealed record EntryVersion
 
     [JsonIgnore] public bool IsRemoved => Key is null && Server is null && More is null;
 
-    internal IEnumerable<string> Blobs => Key is null ? [] : new[] { Key.PrivateFile?.Blob, Key.PublicFile?.Blob, Key.Passphrase }.OfType<string>();
+    internal IEnumerable<string> Blobs => Key is null ? [] : new[] { Key.PrivateFile?.Blob, Key.PublicFile?.Blob, Key.Passphrase }.Concat(Key.Others.SelectMany(one => new[] { one.File.Blob, one.Passphrase })).OfType<string>();
 
     /// <summary>What a person would see, without the ID, the time and the PC.</summary>
     internal string Content => JsonSerializer.Serialize(this with { Id = "", Replaces = [], At = default, Pc = "" }, VaultJson.Default.EntryVersion);

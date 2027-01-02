@@ -137,6 +137,27 @@ internal static class KeyScreens
             window.Until(() => Panel(window) is null, "The panel did not close.");
             Equal((KeyForm.Original, "id_client", false), (desk.Wanted!.Form, desk.Wanted.Name, desk.Wanted.WithHalf), "Something else was written");
         }),
+        ("Each original file of a key comes back by itself, with its own passphrase", () =>
+        {
+            using var window = new TestWindow(make(Invented.Usual, default));
+            var main = (MainWindow)window.Window;
+            var desk = Reached.Behind(main.Desk);
+            var key = FileScreens.Several(main);
+            main.Open(KeyPanels.Details(main, key));
+            window.Render();
+            Equal(3, Parts<Button>(Panel(window)!).Count(button => button.IsVisible && Equals(button.Content, "Get it back…")), "Files that can come back");
+            main.Open(KeyPanels.GetFile(main, key, key.Files[2]));
+            window.Render();
+            Parts<PathField>(Panel(window)!).First().Value = @"D:\Keys";
+            Secret(window, Invented.Password);
+            window.Invoke("Save the file there");
+            window.Until(() => desk.Wanted is { File: "c", WithHalf: false, Name: "" } && Says(window, "client.ppk is in"), "The file for PuTTY was not written.");
+            window.Invoke("Show its passphrase…");
+            window.Render();
+            Secret(window, Invented.Password);
+            window.Invoke("Show the passphrase");
+            window.Until(() => desk.ReadOf == "c", "The passphrase of another file was read.");
+        }),
         ("The public half goes out without the password of the vault", () =>
         {
             using var window = new TestWindow(make(Invented.Usual, default));

@@ -105,7 +105,7 @@ internal static class VaultFormat
             Versions = [.. All(entry.Versions).Select(version => version with
             {
                 Replaces = All(version.Replaces),
-                Key = version.Key is not { } key ? null : key with { Public = key.Public ?? "", Comment = key.Comment ?? "", Note = key.Note ?? "" },
+                Key = version.Key is not { } key ? null : key with { Public = key.Public ?? "", Comment = key.Comment ?? "", Note = key.Note ?? "", Folder = key.Folder ?? "", Others = [.. key.Others.Select(one => one with { Folder = one.Folder ?? "" })] },
                 Server = version.Server is not { } server ? null : server with { Port = server.Port == 0 ? 22 : server.Port, HostKeys = All(server.HostKeys), Note = server.Note ?? "" }
             })]
         }).ToImmutableArray();

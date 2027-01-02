@@ -632,6 +632,7 @@ public sealed partial class RealDesk
             Add(T("Asks each time"), YesNo(key.Ask == AskWhen.EveryTime), YesNo(otherKey.Ask == AskWhen.EveryTime));
             Add(T("Locked"), YesNo(key.IsLocked), YesNo(otherKey.IsLocked));
             Add(T("Passphrase"), key.Passphrase is null ? T("typed by you") : T("kept"), otherKey.Passphrase is null ? T("typed by you") : T("kept"));
+            if (!key.Others.IsEmpty || !otherKey.Others.IsEmpty) Add(T("Original files"), Files(key), Files(otherKey));
         }
         if (here.Server is { } server && there.Server is { } otherServer)
         {
@@ -647,6 +648,7 @@ public sealed partial class RealDesk
             Add(T("Email in commits"), server.Git?.Address, otherServer.Git?.Address);
         }
         return all;
+        static string Files(KeyEntry own) => string.Join(", ", own.Originals.Select(one => one.File.Name));
         static string YesNo(bool it) => it ? T("yes") : T("no");
         static string First(ServerEntry own) => own.HostKeys is [var host, ..] && PublicKey.TryReadBase64(host.Public, out var known) ? known.Fingerprint : "";
     }
@@ -690,8 +692,8 @@ public sealed partial class RealDesk
         var open = Open();
         if (open.Find(conflict.Id) is not { } entry || Twice(entry) is not { } both) return;
         var seen = entry with { Versions = [both.Mine, both.Other] };
-        var chosen = takeOther ? both.Other : both.Mine;
-        open.Change(draft => { if (chosen.Key is { } key) draft.Change(seen, key); else draft.Change(seen, chosen.Server!); });
+        var (chosen, other) = takeOther ? (both.Other, both.Mine) : (both.Mine, both.Other);
+        open.Change(draft => { if (chosen.Key is { } key) draft.Change(seen, other.Key is { } its ? draft.Together(key, its) : key); else draft.Change(seen, chosen.Server!); });
     });
 
     // ---- What the page of the vault shows

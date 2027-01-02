@@ -41,12 +41,19 @@ public static class KeysOnPc
         // The vault will be the only place. So it has to be on its drive now, and not only in memory.
         if (vault.Refresh() is not (OnDrive.Same or OnDrive.Changed)) throw new Problem(Reason.CannotRead, vault.Name);
         if (vault.Find(file.Entry)?.Current.Key is not { PrivateFile: { } original } key) throw new Problem(Reason.Missing, name);
+        // The file can be another one of this key. Then that one has to be kept, while the login goes on with the one that works.
+        if (key.Others.Length > 0 && File.Exists(file.Path))
+        {
+            using var there = KeyImport.Load(file.Path);
+            original = key.Originals.FirstOrDefault(one => one.File.Size == there.Length && KeyImport.Same(vault, one.File.Blob, there))?.File ?? original;
+        }
         var kept = vault.Read(original.Blob);
         try
         {
             if (Backups.IsFileOf(vault, backup) || !vault.Holds(VaultDisk.ReadFromDrive(backup), original)) throw new Problem(Reason.NotInBackup, key.Name);
             // Logins that use this file go on only when the agent can take over.
-            if (KeyFile.Read(kept.Bytes) is not { IsUsable: true } read) throw new Problem(Reason.KeyNotSupported, key.Name);
+            using var works = vault.Read(key.PrivateFile.Blob);
+            if (KeyFile.Read(works.Bytes) is not { IsUsable: true } read) throw new Problem(Reason.KeyNotSupported, key.Name);
             return new(file.Path, kept, KeyProof.Sign(vault, key, read, passphrase).Line(key.Comment) + "\n");
         }
         catch { kept.Dispose(); throw; }

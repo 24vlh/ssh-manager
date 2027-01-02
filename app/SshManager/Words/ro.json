@@ -1519,5 +1519,18 @@
  "Asking ssh there": "Întrebăm ssh de acolo",
  "Take it back": "Scoate-l",
  "Write it": "Scrie-l",
- "Its name in terminals…": "Numele lui în terminale…"
+ "Its name in terminals…": "Numele lui în terminale…",
+ "The same file as {0}": "Același fișier ca {0}",
+ "{0}. Another file of the key {1}": "{0}. Alt fișier al cheii {1}",
+ "The vault doesn't have this file any more.": "Seiful nu mai are acest fișier.",
+ "Original files": "Fișiere originale",
+ "Its original files": "Fișierele ei originale",
+ "This key came in from several files. Each one is kept as it was.": "Această cheie a venit din mai multe fișiere. Fiecare este păstrat așa cum era.",
+ "{0}. From {1}": "{0}. Din {1}",
+ "Get it back…": "Obține-l înapoi…",
+ "The files are kept with their keys": "Fișierele sunt păstrate lângă cheile lor",
+ "Get {0} back": "Obține {0} înapoi",
+ "Save the file there": "Salvează fișierul acolo",
+ "It is the same as it was. Its passphrase protects it.": "Este exact cum era. Parola lui îl protejează.",
+ "Show its passphrase…": "Arată-i parola…"
 }
