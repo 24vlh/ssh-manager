@@ -309,6 +309,29 @@ internal sealed partial class Invented : IDesk
         return Now.Places.FirstOrDefault(place => place.IsGit && place.Name == site.Name) is { } known && known.Key == key ? known.Who : IsKeySaved ? key switch { "Work" => "mira-client", "Home" => "mira-studio", _ => "mira-north" } : null;
     }
 
+    /// <summary>The repositories on this PC. Each is at GitHub.</summary>
+    public List<FolderWay> Ways { get; } = [WayAt(@"D:\Code\notes", false), WayAt(@"D:\Code\shop", true), WayAt(@"D:\Code\Client\site", true) with { Key = "Work", WhyFixed = T("This folder belongs to an account of its own. Git reaches it only with SSH and the key {0}.", "Work") }];
+    private static FolderWay WayAt(string folder, bool isSsh)
+    {
+        string name = folder[(folder.LastIndexOf('\\') + 1)..], ssh = $"git@github.com:mira-north/{name}.git", https = $"https://github.com/mira-north/{name}.git";
+        return new(folder, isSsh, "GitHub", [new("remote.origin.url", isSsh ? ssh : https, ssh, https)]);
+    }
+    public async Task<ImmutableArray<FolderWay>> FoldersOf(Place site) { await Work(); return site.SiteAddress == "github.com" ? [.. Ways.OrderBy(way => way.Folder)] : []; }
+    public async Task<FolderWay> AddFolder(string folder, Place site)
+    {
+        await Work();
+        if (folder.Contains("empty", StringComparison.Ordinal)) throw new DeskProblem(T("The repository in {0} doesn't connect to {1}.", folder, site.Name));
+        Ways.Add(WayAt(folder, false) with { LosesLogin = true });
+        return Ways[^1];
+    }
+    public async Task ChangeWay(Place site, FolderWay way, bool isSsh)
+    {
+        await Work();
+        MayRefuse();
+        int at = Ways.FindIndex(one => one.Folder == way.Folder);
+        Ways[at] = way with { IsSsh = isSsh, LosesLogin = false, Addresses = [.. way.Addresses.Select(one => one with { Now = isSsh ? one.Ssh : one.Https })] };
+    }
+
     public void Use(GitSite site, string key, string account) =>
         Set(Now with { Places = Now.Places.RemoveAll(place => place.Name == site.Name).Add(new(site.Name, site.Name, account, key, PlaceState.Works, Moment, $"git clone git@{site.Address}:{account}/notes.git", IsGit: true) { SiteAddress = site.Address }) });
 

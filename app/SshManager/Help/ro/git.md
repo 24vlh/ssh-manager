@@ -16,6 +16,12 @@ Deschide meniul unei chei și alege **Pull și push cu ea…** sau **Semnează-m
 
 Deschide site-ul din listă și adaugă un folder. În acest folder Git folosește celălalt nume, cealaltă adresă și cealaltă cheie. Acolo nu se întoarce niciodată la contul obișnuit.
 
+## SSH sau HTTPS
+
+Deschide site-ul din listă. **Cum se conectează folderele tale** arată depozitele de pe acest PC pe care SSH Manager le cunoaște, pentru că Git a cerut acolo o cheie sau pentru că le-ai adăugat cu **Alt folder…**. Discurile tale nu sunt căutate. Un folder care se conectează cu HTTPS nu îți folosește cheile.
+
+Deschide un folder ca să îi schimbi calea. Vezi adresa de acum și pe cea nouă, și doar această adresă se schimbă. O poți schimba înapoi oricând. Într-un folder cu un cont propriu Git folosește mereu SSH.
+
 ## Commituri semnate
 
 În **Setări** este **Semnează-mi commiturile**. GitHub arată un astfel de commit ca verificat după ce cunoaște cheia și ca cheie de semnare. **Vezi dacă Git semnează** face un commit de probă într-un depozit mic, care dispare apoi.

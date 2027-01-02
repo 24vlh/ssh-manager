@@ -67,6 +67,21 @@ public sealed record Tunnel(string Id, string Name, TunnelKind Kind, string Thro
     public string Address => Kind == TunnelKind.FromHere ? $"{Through}:{Port}" : $"localhost:{Port}";
 }
 
+/// <summary>How a repository on this PC connects to its Git site.</summary>
+/// <param name="IsSsh">What Git really does, also when a setting turns one way into the other.</param>
+/// <param name="Key">The name of the key that it uses with SSH.</param>
+public sealed record FolderWay(string Folder, bool IsSsh, string Key, ImmutableArray<FolderAddress> Addresses)
+{
+    /// <summary>An address holds a login, which goes when the address changes.</summary>
+    public bool LosesLogin { get; init; }
+    /// <summary>Why the way can't be changed here, or empty.</summary>
+    public string WhyFixed { get; init; } = "";
+}
+
+/// <summary>An address in a repository. None of them shows a password.</summary>
+/// <param name="Name">The name of the setting, for example "remote.origin.url".</param>
+public sealed record FolderAddress(string Name, string Now, string Ssh, string Https);
+
 /// <summary>In this folder Git knows the person by another name.</summary>
 /// <param name="Folder">Empty when the vault comes from another PC and nobody said yet where this account counts here.</param>
 public sealed record FolderAccount(string Folder, string Name, string Address, string Key)
@@ -443,6 +458,12 @@ public interface IDesk : IKeyFiles
     /// <param name="folder">A folder with an account of its own. Empty for everywhere else.</param>
     /// <param name="linux">The Git of this Linux does it, see <see cref="LinuxNow.Name"/>. Empty for the Git of Windows.</param>
     Task<SignedNow> TrySigning(string folder, CancellationToken stop, string linux = "");
+    /// <summary>The repositories on this PC that connect to this site, as far as they are known. Nobody searches the drives.</summary>
+    Task<ImmutableArray<FolderWay>> FoldersOf(Place site);
+    /// <summary>Show this folder with the others. It is refused when it doesn't connect to the site.</summary>
+    Task<FolderWay> AddFolder(string folder, Place site);
+    /// <summary>Write the other address into the repository. Nothing else there changes.</summary>
+    Task ChangeWay(Place site, FolderWay way, bool isSsh);
     /// <summary>What the switches for this PC write into which files.</summary>
     ImmutableArray<PcChange> WhatChanges { get; }
     /// <summary>The lines that a switch is about to write. It writes nothing and starts no Linux.</summary>

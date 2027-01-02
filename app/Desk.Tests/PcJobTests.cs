@@ -458,6 +458,62 @@ public sealed class PcJobTests : DeskTest
         Assert.True(Directory.Exists(there[1].File));
     }
 
+    [Fact]
+    public async Task A_folder_changes_between_SSH_and_HTTPS_and_nothing_else_in_it_does()
+    {
+        string At(string name, params (string Remote, string Address)[] remotes)
+        {
+            string at = Path.Combine(Folder, "code", name);
+            Directory.CreateDirectory(at);
+            Pc.Run(Pc.Git!, at, "init", "-q");
+            foreach (var (remote, address) in remotes) Pc.Run(Pc.Git!, at, "remote", "add", remote, address);
+            return at;
+        }
+        string Of(string at) => File.ReadAllText(Path.Combine(at, ".git", "config"));
+        const string login = "mira:s3cret@";
+        string notes = At("notes", ("origin", $"https://{login}github.com/mira/notes.git"), ("upstream", "https://github.com/other/notes.git"), ("mirror", "https://git.example/mira/notes.git"));
+        string shop = At("shop", ("origin", "git@github.com:mira/shop.git")), client = At("client/site", ("origin", "https://github.com/client/site.git")), empty = At("empty");
+        var desk = await Opened("Home", "Work");
+        desk.Use(desk.Sites[0], "Home", "mira");
+        await desk.Settled;
+        Place Site() => desk.Now.Places.Single(place => place.IsGit);
+        Assert.Empty(await desk.FoldersOf(Site()));
+        // A folder inside leads to its repository.
+        string inside = Path.Combine(notes, "docs");
+        Directory.CreateDirectory(inside);
+        var way = await desk.AddFolder(inside, Site());
+        Assert.Equal((notes, false, "Home", true, ""), (way.Folder, way.IsSsh, way.Key, way.LosesLogin, way.WhyFixed));
+        Assert.Equal(["remote.origin.url", "remote.upstream.url"], way.Addresses.Select(one => one.Name));
+        Assert.DoesNotContain("s3cret", string.Join(' ', way.Addresses), StringComparison.Ordinal);
+        await desk.AddFolder(shop, Site());
+        Assert.Equal([notes, shop], (await desk.FoldersOf(Site())).Select(one => one.Folder));
+        foreach (string wrong in new[] { empty, Folder, Path.Combine(Folder, "nowhere") }) await Assert.ThrowsAsync<DeskProblem>(() => desk.AddFolder(wrong, Site()));
+        Assert.Equal(2, (await desk.FoldersOf(Site())).Length);
+
+        string before = Of(notes);
+        await desk.ChangeWay(Site(), way, true);
+        Assert.Equal(before.Replace($"https://{login}github.com/", "git@github.com:", StringComparison.Ordinal).Replace("https://github.com/", "git@github.com:", StringComparison.Ordinal), Of(notes));
+        // What the person saw is not there any more.
+        await Assert.ThrowsAsync<DeskProblem>(() => desk.ChangeWay(Site(), way, true));
+        way = (await desk.FoldersOf(Site())).Single(one => one.Folder == notes);
+        Assert.Equal((true, false), (way.IsSsh, way.LosesLogin));
+        await desk.ChangeWay(Site(), way, false);
+        Assert.Equal(before.Replace(login, "", StringComparison.Ordinal), Of(notes));
+
+        // With an account of its own our setting leads HTTPS to ssh, so a choice would do nothing.
+        desk.Change(Site() with { Folders = [new(Path.Combine(Folder, "code", "client"), "Mira North", "mira@client.example", "Work")] });
+        await desk.Change(desk.Now.Pc with { Git = true });
+        way = await desk.AddFolder(client, Site());
+        Assert.Equal((true, "Work"), (way.IsSsh, way.Key));
+        Assert.NotEqual("", way.WhyFixed);
+        await Assert.ThrowsAsync<DeskProblem>(() => desk.ChangeWay(Site(), way, false));
+        // A drive that is away says nothing, and its folder comes back with it.
+        Directory.Move(shop, shop + "-away");
+        Assert.Equal(2, (await desk.FoldersOf(Site())).Length);
+        Directory.Move(shop + "-away", shop);
+        Assert.Equal(3, (await desk.FoldersOf(Site())).Length);
+    }
+
     /// <summary>What the person agrees to is what stands in the files afterwards, and nothing is there before.</summary>
     [Fact]
     public async Task The_lines_that_are_shown_are_the_lines_that_are_written()

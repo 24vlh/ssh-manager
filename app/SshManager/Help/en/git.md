@@ -16,6 +16,12 @@ Open the menu of a key and choose **Push and pull with it…** or **Sign my comm
 
 Open the site in the list and add a folder. In this folder Git uses the other name, address and key. It never falls back to the usual account there.
 
+## SSH or HTTPS
+
+Open the site in the list. **How your folders connect** shows the repositories on this PC that SSH Manager knows, because Git asked for a key there or because you added them with **Another folder…**. Your drives are not searched. A folder that connects with HTTPS doesn't use your keys.
+
+Open a folder to change its way. You see the address now and the new one, and only this address changes. You can change it back at any time. In a folder with an account of its own Git always uses SSH.
+
 ## Signed commits
 
 **Settings** has **Sign my commits**. GitHub shows such a commit as verified, once it also knows the key as a signing key. **See whether Git signs** makes a trial commit in a small repository that goes away again.

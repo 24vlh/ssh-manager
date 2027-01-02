@@ -25,6 +25,8 @@ internal sealed record VaultHere
 {
     public BackupPlace? Backup { get; init; }
     public ImmutableArray<FolderPlace> Folders { get; init; } = [];
+    /// <summary>The repositories that the app shows with their Git site.</summary>
+    public ImmutableArray<string> Repositories { get; init; } = [];
     /// <summary>When a key or a place was used here the last time, by the ID of the entry.</summary>
     public ImmutableDictionary<string, DateTime> Used { get; init; } = ImmutableDictionary<string, DateTime>.Empty;
     /// <summary>The servers that showed another key than before, by the ID of the entry.</summary>

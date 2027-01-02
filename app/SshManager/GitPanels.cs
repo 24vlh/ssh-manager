@@ -16,6 +16,78 @@ internal static class GitPanels
         parts.Children.Add(Words.Small(site.Folders.IsEmpty ? T("Do you work under two names? In a folder of your choice Git can know you by the other one.") : T("In such a folder Git never uses the account from above.")));
         var panel = new SidePanel { Title = site.Name, Detail = T("Git uses it by itself"), Body = parts, HelpSubject = "git" };
         panel.SetCommands(new Command(T("Add a folder"), () => { window.Open(Folder(window, site, panel)); }, "newFolder"));
+        // Somebody's own site has its repositories under addresses that nobody else knows.
+        if (!window.Desk.Now.Pc.HasGit || GitSites.Find(site.SiteAddress) is null) return panel;
+        var folders = new ContentControl { Focusable = false };
+        async Task Fill()
+        {
+            var ways = await window.Desk.FoldersOf(site);
+            var lines = new Stack();
+            foreach (var way in ways)
+                lines.Children.Add(Say.Way("folder", way.Folder, way.IsSsh ? T("With SSH and the key {0}", way.Key) : T("With HTTPS, so your keys aren't used for pull and push"), () => window.Open(Way(window, site, way, panel, Fill))));
+            folders.Content = lines;
+        }
+        parts.Children.Add(Words.Section(T("How your folders connect")));
+        parts.Children.Add(folders);
+        parts.Children.Add(Say.Way("add", T("Another folder…"), T("Choose a folder with a Git repository"), () => _ = new Command(T("Another folder…"), async () =>
+        {
+            if (FileChoice.OpenFolder("repository", T("Choose a folder with a Git repository")) is { } chosen) await AddFolder(window, site, chosen, panel, Fill);
+        }).Run()));
+        folders.Content = new Notice { IsRunning = true, Message = T("Asking Git about your folders") };
+        _ = new Command(T("How your folders connect"), Fill).Run();
+        return panel;
+    }
+
+    /// <summary>The folder joins the list, and what the person most likely wants with it opens.</summary>
+    internal static async Task AddFolder(MainWindow window, Place site, string folder, SidePanel from, Func<Task> again)
+    {
+        var way = await window.Desk.AddFolder(folder, site);
+        await again();
+        window.Open(Way(window, site, way, from, again));
+    }
+
+    /// <summary>SSH or HTTPS for one folder, with the address before and after.</summary>
+    private static SidePanel Way(MainWindow window, Place site, FolderWay way, SidePanel from, Func<Task> again)
+    {
+        var panel = new SidePanel { Title = way.Folder, Detail = site.Name, HelpSubject = "git", Previous = from };
+        if (way.WhyFixed.Length > 0)
+        {
+            panel.Body = new Stack([new PanelLine("key", way.IsSsh ? T("With SSH and the key {0}", way.Key) : T("With HTTPS, so your keys aren't used for pull and push"), way.WhyFixed) { IsBoxed = true }, .. way.Addresses.Select(one => new Fact(T("The address now"), one.Now))]);
+            return panel;
+        }
+        RadioButton ssh = Choice.Pick("way", "SSH", T("With the key {0} from your vault", way.Key)), https = Choice.Pick("way", "HTTPS", T("Git asks for a login or a token of {0}", site.Name));
+        // Whoever opens this wants the other way. Here they see what it means first.
+        (way.IsSsh ? https : ssh).IsChecked = true;
+        var facts = new ContentControl { Focusable = false };
+        var change = new Command(T("Change the address"), async () =>
+        {
+            bool isSsh = ssh.IsChecked == true;
+            await window.Desk.ChangeWay(site, way, isSsh);
+            window.ClosePanel();
+            await again();
+            string now = isSsh ? T("{0} connects with SSH now", way.Folder) : T("{0} connects with HTTPS now", way.Folder);
+            bool isLost = isSsh && !window.Desk.Now.Pc.Git;
+            from.Notices.Tell(isLost ? Outcome.Warning : Outcome.Verified, isLost ? T("Git on this PC doesn't ask SSH Manager yet. Switch it on in the settings.") : isSsh ? T("Pull and push use the key {0} there.", way.Key) : T("Pull and push use your login of {0} there, and no key.", site.Name), title: now);
+        });
+        void Show()
+        {
+            bool isSsh = ssh.IsChecked == true;
+            var lines = new Stack();
+            var other = way.Addresses.Where(one => one.Now != (isSsh ? one.Ssh : one.Https)).ToArray();
+            foreach (var one in other.Length > 0 ? other : [.. way.Addresses])
+            {
+                lines.Children.Add(new Fact(T("The address now"), one.Now));
+                if (other.Length > 0) lines.Children.Add(new Fact(T("The new address"), isSsh ? one.Ssh : one.Https));
+            }
+            if (way.LosesLogin && isSsh) lines.Children.Add(new PanelLine("warning", T("The address now holds a login"), T("It goes with this change. If you choose HTTPS again, Git asks you for it.")) { State = State.Caution });
+            facts.Content = lines;
+            change.Off = other.Length == 0 ? T("It connects this way already.") : null;
+        }
+        Say.Hear(ssh, Show);
+        Say.Hear(https, Show);
+        Show();
+        panel.Body = new Stack(Choice.Group(T("Connect with"), ssh, https), facts, Words.Small(T("Only the address of this folder changes. Your files and commits stay as they are. Here you can choose the other way again at any time.")));
+        panel.SetCommands(new Command(T("Cancel"), window.ClosePanel), change);
         return panel;
     }
 

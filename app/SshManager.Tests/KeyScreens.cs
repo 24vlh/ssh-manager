@@ -285,6 +285,41 @@ internal static class KeyScreens
             Check(!Says(window, "Git signs with the key"), "The old good answer still stands there.");
             Equal("|", string.Join('|', desk.Tried), "Another place was tried");
         }),
+        ("A folder goes from HTTPS to SSH and back, and only after the new address was seen", () =>
+        {
+            using var window = new TestWindow(make(Invented.Usual, default));
+            var main = (MainWindow)window.Window;
+            var desk = Reached.Behind(main.Desk);
+            var site = desk.Now.Places.First(place => place.IsGit);
+            var panel = GitPanels.Site(main, site);
+            main.Open(panel);
+            window.Until(() => Says(window, "With HTTPS, so your keys aren't used for pull and push"), "The folders did not come.");
+            bool Has(string title, string value) => Parts<Fact>(Panel(window)!).Any(fact => fact.IsVisible && System.Windows.Automation.AutomationProperties.GetName(fact) == title && fact.Value == value);
+            void Pick(string words)
+            {
+                Parts<RadioButton>(Panel(window)!).Single(one => System.Windows.Automation.AutomationProperties.GetName(one).StartsWith(words, StringComparison.Ordinal)).IsChecked = true;
+                window.Render();
+            }
+            window.Invoke(@"D:\Code\notes");
+            window.Until(() => Panel(window)?.Title == @"D:\Code\notes", "The folder did not open.");
+            Check(Has("The address now", "https://github.com/mira-north/notes.git") && Has("The new address", "git@github.com:mira-north/notes.git"), "The two addresses are missing.");
+            Pick("HTTPS");
+            Check(!Has("The new address", "git@github.com:mira-north/notes.git"), "The way it already has shows a new address.");
+            Pick("SSH");
+            window.Invoke("Change the address");
+            window.Until(() => Panel(window) == panel && Says(window, " connects with SSH now"), "The change was not told.");
+            Check(desk.Ways.Single(way => way.Folder == @"D:\Code\notes").IsSsh, "The address is the old one.");
+            window.Invoke(@"D:\Code\notes");
+            window.Until(() => Panel(window)?.Title == @"D:\Code\notes", "The folder did not open again.");
+            window.Invoke("Change the address");
+            window.Until(() => Says(window, " connects with HTTPS now"), "There is no way back.");
+            window.Invoke(@"D:\Code\Client\site");
+            window.Until(() => Says(window, "This folder belongs to an account of its own"), "Nobody said why this one stays.");
+            Check(!Parts<RadioButton>(Panel(window)!).Any(), "A folder with an account of its own offers a choice that does nothing.");
+            main.ClosePanel();
+            _ = GitPanels.AddFolder(main, site, @"D:\Code\new", panel, () => Task.CompletedTask);
+            window.Until(() => Panel(window)?.Title == @"D:\Code\new" && Says(window, "The address now holds a login"), "An address with a password was not named.");
+        }),
         ("A switch writes only after the person has seen its lines", () =>
         {
             using var window = new TestWindow(make(Invented.Usual with { Pc = Invented.Usual.Pc with { Git = false } }, default));

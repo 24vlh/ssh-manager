@@ -294,6 +294,8 @@ internal static class Program
         Add("ServerChanged", screen => { Show(screen, Invented.Stopped); screen.Press(T("See why")); screen.Wait(300); });
         Add("Server", screen => Of(screen).Open(ServerPanels.Details(Of(screen), PlaceOf(screen, "web-1"))));
         Add("GitSite", screen => { screen.Window.Activate(); Of(screen).Open(GitPanels.Site(Of(screen), PlaceOf(screen, "GitHub"))); });
+        Add("SiteFolders", screen => { Of(screen).Open(GitPanels.Site(Of(screen), PlaceOf(screen, "GitHub"))); screen.Wait(300); });
+        Add("SiteFolderWay", screen => { Of(screen).Open(GitPanels.Site(Of(screen), PlaceOf(screen, "GitHub"))); screen.Wait(300); screen.Press(@"D:\Code\notes"); screen.Wait(300); });
         Add("GitFolder", screen => { Of(screen).Open(GitPanels.Site(Of(screen), PlaceOf(screen, "GitHub"))); screen.Press(T("Add a folder")); });
         Add("GitFolderKey", ToFolderKey);
         Add("GitFolderWorks", screen =>
