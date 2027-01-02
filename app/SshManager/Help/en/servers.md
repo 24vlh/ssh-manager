@@ -27,4 +27,6 @@ It runs in one of your Linuxes and keeps that one running. It goes on when you c
 
 Every server in your list has a name. `ssh home-server` is enough, in PowerShell, in a Windows terminal and in a Linux that you turned on in **Settings**.
 
+To see where `ssh` knows one server, open its menu with the three dots and choose **Its name in terminals…**. There you take this one name out of Windows or of a Linux, or write it again when another program has changed the settings of ssh. The other names stay as they are.
+
 Git Bash brings an ssh of its own, which can't ask SSH Manager. Git itself works there. Type `ssh` in PowerShell instead.

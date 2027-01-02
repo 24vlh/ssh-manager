@@ -220,6 +220,22 @@ internal sealed partial class Invented : IDesk
         var kind = place.State == PlaceState.Stopped ? LoginTest.OtherServerKey : place.Key.Length == 0 ? LoginTest.NotCompared : place.Name == "nas" ? LoginTest.NoAnswer : place.Key == "Old RSA" ? LoginTest.TakesNoKey : LoginTest.Works;
         return new(kind, Sentences.Of(kind, place.Name, place.Key, place.IsGit, place.IsGit ? place.Who : ""));
     }
+    /// <summary>Where a name is missing or was taken back. Everywhere else ssh finds it.</summary>
+    public Dictionary<string, NameState> Names { get; } = [];
+    public async Task<NameNow> LookAtName(Place place, string linux, CancellationToken stop)
+    {
+        await Work(stop);
+        var state = Names.GetValueOrDefault(linux);
+        return new(linux, state, state switch { NameState.Written => T("Written, and ssh finds {0} with it", place.Who), NameState.Missing => T("Missing. Another program has changed the settings of ssh there"), NameState.TakenBack => T("You took it back here"), _ => T("Other settings of ssh there lead it to {0}", "mira@198.51.100.4") });
+    }
+    public async Task<NameNow> SetName(Place place, string linux, bool isThere)
+    {
+        await Work();
+        MayRefuse();
+        Done.Add($"name {place.Name} {linux} {isThere}");
+        Names[linux] = isThere ? NameState.Written : NameState.TakenBack;
+        return await LookAtName(place, linux, default);
+    }
     public void Change(Place place) => Set(Now with { Places = [.. Now.Places.Select(own => own.Id == place.Id ? place : own)] });
     public string PublicLine(string key) => "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInventedInventedInventedInventedInvented1 " + key;
 

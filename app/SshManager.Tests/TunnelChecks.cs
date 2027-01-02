@@ -57,6 +57,28 @@ internal static class TunnelChecks
                 window.Invoke("Undo");
                 window.Until(() => desk.Now.Tunnels is [{ Name: "Shop database", StartsWithLinux: true }], "It did not come back.");
             }),
+            ("One name goes out of one place and comes back, and the others stay", () =>
+            {
+                using var window = Start(Invented.Usual);
+                var (main, desk) = Both(window);
+                desk.Names["Ubuntu"] = NameState.Missing;
+                main.Open(ServerPanels.Name(main, desk.Now.Places.First(place => place.Name == "web-1")));
+                window.Render();
+                bool Says(string words) => Parts<TextBlock>(Panel(window)!).Any(text => text.IsVisible && text.Text.Contains(words, StringComparison.Ordinal));
+                window.Until(() => Says("ssh finds deploy@web-1.example") && Says("Missing. Another program"), "The panel doesn't say where the name is.");
+                window.Invoke("Take it back");
+                window.Until(() => Says("You took it back here"), "The name is still there.");
+                Equal("name web-1  False", desk.Done[^1], "What was taken back");
+                // Two places want it now. The first one is Windows.
+                window.Invoke("Write it");
+                window.Until(() => Says("ssh finds deploy@web-1.example"), "The name did not come back.");
+                window.Invoke("Write it");
+                window.Until(() => !Says("Missing. Another program"), "The name is still missing in the Linux.");
+                Check(desk.Done.Contains("name web-1 Ubuntu True") && desk.Now.Places.Length == 4, "Something else was written: " + string.Join(", ", desk.Done));
+                desk.Names["Ubuntu"] = NameState.Missing;
+                window.Invoke("Check again");
+                window.Until(() => Says("Missing. Another program"), "Nobody asked again.");
+            }),
             ("A tunnel that does not start is saved once, and says why", () =>
             {
                 using var window = Start(Invented.Usual);

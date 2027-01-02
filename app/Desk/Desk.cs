@@ -98,6 +98,13 @@ public sealed record GitSite(string Name, string Address)
     public ServerKey? Trusted { get; init; }
 }
 
+/// <summary>Whether the ssh of one account knows a server by its name.</summary>
+public enum NameState { Written, Missing, TakenBack, Other }
+
+/// <param name="Linux">A Linux or a login of it, or empty for Windows.</param>
+/// <param name="Words">The same for the person.</param>
+public sealed record NameNow(string Linux, NameState State, string Words);
+
 // ---- Keys
 
 public enum Protection { Kept, Asked, None }
@@ -381,6 +388,11 @@ public interface IDesk : IKeyFiles
     /// </summary>
     Task<LoginNow> TryLogin(Place place, CancellationToken stop);
     void Change(Place place);
+    /// <summary>Does ssh know this server by its name there? ssh itself is asked, so this starts a Linux that stands still.</summary>
+    /// <param name="linux">A Linux or a login of it in which the keys work, or empty for Windows.</param>
+    Task<NameNow> LookAtName(Place place, string linux, CancellationToken stop);
+    /// <summary>Write the name there, or take it out and leave it out. It stays away through every later change, until somebody writes it again.</summary>
+    Task<NameNow> SetName(Place place, string linux, bool isThere);
     /// <summary>The line for the list of keys on a server, or for the page of a Git site.</summary>
     string PublicLine(string key);
     ImmutableArray<GitSite> Sites { get; }

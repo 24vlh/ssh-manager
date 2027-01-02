@@ -41,8 +41,9 @@ public static class SshConfigWriter
     /// <param name="forFolders">The entries of the Git accounts that count in single folders. Each gets a configuration of its own.</param>
     /// <param name="ofComputer">The configuration for all accounts of this PC, with slashes. ssh leaves it out when it is given a file, so the file names it.</param>
     /// <param name="own">Which key files the account has itself. A server then opens with them too, also while the vault is locked.</param>
+    /// <param name="hidden">The entries of the servers whose names the person took out of this place. Whoever types such a name gets what ssh says without us.</param>
     /// <returns>File names with their content.</returns>
-    public static IReadOnlyDictionary<string, string> Build(IEnumerable<Entry> entries, string agent, string folder, IEnumerable<string>? forFolders = null, string ofComputer = "", KeysOfLogin? own = null)
+    public static IReadOnlyDictionary<string, string> Build(IEnumerable<Entry> entries, string agent, string folder, IEnumerable<string>? forFolders = null, string ofComputer = "", KeysOfLogin? own = null, IReadOnlySet<string>? hidden = null)
     {
         own ??= KeysOfLogin.None;
         if (agent.AsSpan().ContainsAny(" \t\r\n\"%\\") || folder.AsSpan().ContainsAny(" \t\r\n\"%\\") || ofComputer.AsSpan().ContainsAny("\r\n\"%\\")) throw new Problem(Reason.NameNotAllowed, "folder");
@@ -54,7 +55,8 @@ public static class SshConfigWriter
         var config = new StringBuilder(Mark);
         var known = new StringBuilder(Mark);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (_, server) in servers.OrderBy(pair => pair.Value.Name, StringComparer.OrdinalIgnoreCase).ThenBy(pair => pair.Key, StringComparer.Ordinal))
+        string NameOf(string id) => hidden?.Contains(id) == true ? ServerName.Hidden(id) : servers[id].Name;
+        foreach (var (id, server) in servers.OrderBy(pair => pair.Value.Name, StringComparer.OrdinalIgnoreCase).ThenBy(pair => pair.Key, StringComparer.Ordinal))
         {
             if (!names.Add(server.Name)) continue;
             // Someone who types the address gets the same settings. If several entries have it, the person has said which one counts.
@@ -66,7 +68,12 @@ public static class SshConfigWriter
             bool isNamedSo = string.Equals(server.Name, server.Address, StringComparison.OrdinalIgnoreCase);
             // An address counts only when the person types it. With a "Match final", as in Fedora, ssh reads everything once more, and "Host" then means the address that it found. So it would fit every other
             // server at this address too. The line "Host" stays for the name, also an empty one, because other programs list the servers by it.
-            if (isNamedSo) config.Append(CultureInfo.InvariantCulture, $"\nHost {server.Name}\n");
+            if (hidden?.Contains(id) == true)
+            {
+                Say(config, "Host " + NameOf(id), server);
+                isNamedSo = false;
+            }
+            else if (isNamedSo) config.Append(CultureInfo.InvariantCulture, $"\nHost {server.Name}\n");
             else Say(config, "Host " + server.Name, server);
             if (isTyped || isNamedSo) Say(config, $"Match originalhost {server.Address}" + (site is null || site.Login == server.Login ? "" : $" !user {site.Login}"), server);
             // The line for git clone names the address, so that leads to the site also when its own name is another one.
@@ -116,7 +123,7 @@ public static class SshConfigWriter
                 // Without a file of its own the login goes on as if this server had no key, with whatever ssh finds there by itself.
                 if (own.Way == LinuxWay.App || there is not null) to.Append("  IdentitiesOnly yes\n");
             }
-            if (server.Through is { } way && servers.TryGetValue(way, out var first) && first != server) to.Append(CultureInfo.InvariantCulture, $"  ProxyJump {first.Name}\n");
+            if (server.Through is { } way && servers.TryGetValue(way, out var first) && first != server) to.Append(CultureInfo.InvariantCulture, $"  ProxyJump {NameOf(way)}\n");
             // Each entry says these itself, so that settings of the person for all servers can't change them.
             to.Append(CultureInfo.InvariantCulture, $"  UserKnownHostsFile {folder}/known_hosts\n  GlobalKnownHostsFile none\n  StrictHostKeyChecking yes\n  UpdateHostKeys no\n  AddKeysToAgent {(own.Way == LinuxWay.UntilItStops ? "yes" : "no")}\n  ForwardAgent {(server.MayForward && key is not null && own.Way != LinuxWay.EachTime ? "yes" : "no")}\n  ControlMaster no\n  ControlPath none\n");
         }

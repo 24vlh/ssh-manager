@@ -73,6 +73,51 @@ internal static class ServerPanels
         }
     }
 
+    /// <summary>Where ssh knows a server by its name, and how this one name goes out or comes back. ssh itself says it, each time the panel opens.</summary>
+    public static SidePanel Name(MainWindow window, Place place)
+    {
+        var stop = new CancellationTokenSource();
+        var panel = new SidePanel { Title = T("The name {0}", place.Name), HelpSubject = "servers", Previous = window.Panel };
+        panel.Closed += (_, _) => stop.Cancel();
+        var pc = window.Desk.Now.Pc;
+        (string Linux, PanelLine Line)[] lines = [.. pc.Windows ? new[] { ("", new PanelLine("laptop", "Windows", "")) } : [], .. pc.Linux.Where(one => one.IsOn).Select(one => (one.Name, new PanelLine("terminal", one.Shown, "")))];
+        if (lines.Length == 0)
+        {
+            panel.Body = new Notice { Outcome = Outcome.Information, Message = T("Your keys don't work in any terminal yet, so ssh knows none of your servers. Switch Windows or a Linux on in the settings first.") };
+            panel.SetCommands(new Command(T("Close"), window.ClosePanel));
+            return panel;
+        }
+        Command again = null!;
+        again = new Command(T("Check again"), Check, "refresh");
+        panel.Body = new Stack([Words.Body(T("Where it is written, you type {0}. The names of your other servers stay as they are.", place.Command)), Words.Section(T("Where ssh knows this name")), .. lines.Select(one => one.Line),
+            Words.Small(T("A name that you take back stays away until you write it again here. The server stays in your vault."))]);
+        panel.SetCommands(again);
+        _ = Check();
+        return panel;
+
+        async Task Check()
+        {
+            again.Off = T("ssh is being asked.");
+            await Task.WhenAll(lines.Select(one => Ask(one.Linux, one.Line)));
+            again.Off = null;
+        }
+
+        async Task Ask(string linux, PanelLine line)
+        {
+            (line.Detail, line.DetailState, line.End) = (T("Asking ssh there"), null, null);
+            try { Say(linux, line, await window.Desk.LookAtName(place, linux, stop.Token)); }
+            catch (DeskProblem problem) { (line.Detail, line.DetailState) = (problem.Message, State.Caution); }
+            catch (OperationCanceledException) { }
+        }
+
+        void Say(string linux, PanelLine line, NameNow now)
+        {
+            (line.Detail, line.DetailState) = (now.Words, now.State switch { NameState.Written => State.Active, NameState.TakenBack => State.Inactive, _ => State.Caution });
+            bool isThere = now.State is NameState.Written or NameState.Other;
+            line.End = new Command(isThere ? T("Take it back") : T("Write it"), async () => Say(linux, line, await window.Desk.SetName(place, linux, !isThere))).Button();
+        }
+    }
+
     public static SidePanel Details(MainWindow window, Place place)
     {
         TextBox name = new() { Text = place.Name }, who = new() { Text = place.Who };

@@ -30,6 +30,11 @@ internal sealed record VaultHere
     /// <summary>The servers that showed another key than before, by the ID of the entry.</summary>
     public ImmutableHashSet<string> Stopped { get; init; } = [];
     public ImmutableArray<string> Left { get; init; } = [];
+    /// <summary>The names of servers that the person took out of one place, see <see cref="NameAway"/>.</summary>
+    public ImmutableHashSet<string> NamesAway { get; init; } = [];
+    /// <param name="linux">A Linux or a login of it, or empty for Windows.</param>
+    public static string NameAway(string entry, string linux) => entry + " " + linux;
+    public IReadOnlySet<string> HiddenIn(string linux) => NamesAway.Select(one => one.Split(' ', 2)).Where(one => one[1] == linux).Select(one => one[0]).ToHashSet();
     /// <summary>The entry of the key that signs for Git, or empty.</summary>
     public string SignsWith { get; init; } = "";
     /// <summary>Names and public keys for the time while the vault is locked, see <see cref="PublicPart"/>. Empty while the keys work nowhere here.</summary>

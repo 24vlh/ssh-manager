@@ -95,6 +95,8 @@ public sealed partial class RealDesk
         bool isMoved = old is not null && old.Linux != tunnel.Linux;
         int number = old is null || isMoved ? 0 : NumberOf(old);
         await Do(() => State.Linux.Contains(tunnel.Linux) ? true : throw new DeskProblem(T("Your keys don't work in {0} yet. Switch it on in the settings first.", tunnel.Linux))).ConfigureAwait(false);
+        if (Entries.FirstOrDefault(entry => entry.Current.Server?.Name == tunnel.Through) is { } way && Here.HiddenIn(tunnel.Linux).Contains(way.Id))
+            throw new DeskProblem(T("You took the name {0} out of {1}. Write it there again first, with “Its name in terminals”.", tunnel.Through, FilePlace.In(tunnel.Linux).Shown));
         await InLinuxOf(tunnel, async () =>
         {
             number = LinuxTunnels.ReadNumber(await RunIn(tunnel.Linux, LinuxTunnels.Save(new(number, tunnel.Name, tunnel.Kind, tunnel.Through, tunnel.Port, tunnel.Goal, tunnel.StartsWithLinux))).ConfigureAwait(false));

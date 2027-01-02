@@ -42,6 +42,8 @@ internal static class FileScreens
     /// <summary>Every screen by its name in the review, in the order in which a person meets them.</summary>
     public static IEnumerable<(string Name, Action<Screen> Open)> All() =>
     [
+        ("ServerNameMenu", screen => { screen.Press(T("More for {0}", "web-1")); screen.Wait(300); }),
+        ("ServerName", screen => { Desk(Of(screen)).Names["Ubuntu"] = NameState.Missing; Of(screen).Open(ServerPanels.Name(Of(screen), Of(screen).Desk.Now.Places.First(place => place.Name == "web-1"))); screen.Wait(200); }),
         ("FilesNoVault", screen => To(screen, FilePlace.ThisPc, Invented.NoVault)),
         ("FilesLocked", screen => To(screen, FilePlace.ThisPc, Invented.Locked)),
         ("Files", screen => To(screen, FilePlace.ThisPc)),

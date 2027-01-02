@@ -129,7 +129,7 @@ public sealed partial class RealDesk
     }
 
     /// <summary>What ssh, Git and a Linux need from the vault and from what the person said about this PC.</summary>
-    private sealed record Wanted(string Vault, IReadOnlyList<Entry> Entries, FolderPlace[] Folders, string[] Sites, PublicKey? Signs);
+    private sealed record Wanted(string Vault, IReadOnlyList<Entry> Entries, FolderPlace[] Folders, string[] Sites, PublicKey? Signs, VaultHere Here);
 
     /// <summary>Null while nobody has opened the vault since it was chosen, so nothing is known about it yet.</summary>
     private Wanted? WhatIsWanted()
@@ -138,7 +138,7 @@ public sealed partial class RealDesk
         if (known is not { } entries) return null;
         var here = State.Vaults.GetValueOrDefault(its) ?? new();
         var folders = here.Folders.Where(folder => entries.FirstOrDefault(entry => entry.Id == folder.Site)?.Current.Server is { Key: { } key } && entries.Any(entry => entry.Id == key)).ToArray();
-        return new(its, entries, folders, [.. folders.Select(folder => folder.Site).Distinct()], PublicOf(entries, here.SignsWith));
+        return new(its, entries, folders, [.. folders.Select(folder => folder.Site).Distinct()], PublicOf(entries, here.SignsWith), here);
     }
 
     /// <summary>Write into the settings of ssh and Git what the vault and the choices of the person say. It can run at any time and changes only what differs.</summary>
@@ -155,10 +155,10 @@ public sealed partial class RealDesk
         Keep(now => now with { IsWritten = true });
         door ??= pc.Open(agent, Setup.LinkCopy);
         var setup = Setup;
-        if (state.Windows) setup.TurnOn(wanted.Entries, wanted.Sites);
+        if (state.Windows) setup.TurnOn(wanted.Entries, wanted.Sites, wanted.Here.HiddenIn(""));
         else
         {
-            setup.Update(wanted.Entries, wanted.Sites);
+            setup.Update(wanted.Entries, wanted.Sites, wanted.Here.HiddenIn(""));
             setup.RemoveLine();
         }
         NoteOf(wanted.Vault, own => own with { Public = PublicPart.Write(wanted.Entries) });
@@ -279,7 +279,7 @@ public sealed partial class RealDesk
     {
         LinuxFolder[] places = [.. wanted.Folders.Select(folder => new LinuxFolder(folder.Folder, folder.Site, folder.Signs))];
         KeysOfLogin Own() => new(State.WayOf(linux), State.LinuxFiles.GetValueOrDefault(linux) ?? ImmutableDictionary<string, string>.Empty) { Minutes = State.LinuxMinutes.GetValueOrDefault(linux) };
-        string Mark() => id + " " + LinuxSetup.Mark(linux, wanted.Entries, wanted.Signs, places, Own());
+        string Mark() => id + " " + LinuxSetup.Mark(linux, wanted.Entries, wanted.Signs, places, Own(), wanted.Here.HiddenIn(linux));
         if (State.LinuxDone.GetValueOrDefault(linux) == Mark()) return;
         var facts = await LookInto(linux, State.WayOf(linux)).ConfigureAwait(false);
         // It runs now anyway, and what it has itself belongs into its configuration.
@@ -290,7 +290,7 @@ public sealed partial class RealDesk
         bool isStillOn = false;
         Note(state => (isStillOn = state.Linux.Contains(linux) && state.WayOf(linux) == own.Way) ? state with { LinuxDone = state.LinuxDone.SetItem(linux, "") } : state);
         if (!isStillOn) return;
-        await RunIn(linux, LinuxSetup.TurnOn(facts, linux, wanted.Entries, wanted.Signs, places, own)).ConfigureAwait(false);
+        await RunIn(linux, LinuxSetup.TurnOn(facts, linux, wanted.Entries, wanted.Signs, places, own, wanted.Here.HiddenIn(linux))).ConfigureAwait(false);
         Note(state => state with { LinuxDone = state.LinuxDone.SetItem(linux, next), LinuxTells = facts.TellsForwarding ? state.LinuxTells.Add(linux) : state.LinuxTells.Remove(linux) });
         Show();
     }

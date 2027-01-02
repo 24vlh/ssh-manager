@@ -147,6 +147,7 @@ One line at the top of `.ssh/config`, one folder beside it, and the settings of 
 | The vault is locked while `ssh` gets its servers | A locked vault never counts as an empty one. The servers of that moment stay in `ssh` |
 | Another program holds the settings of this PC at the start | Nothing is written over them. The program looks again every few seconds, and until then it offers no new vault. What is not known yet never counts as empty, so `ssh` keeps its servers |
 | Git writes a path with letters like "ö" | It is read as Git writes it. Otherwise the program would take its own settings for those of the person |
+| A name of the vault means another server to the person | One name can be taken out of Windows or of one Linux. The entry keeps its lines there under a name of our own, so its address and the servers behind it go on working. Whether a name is there says `ssh -G`, never our own file |
 | Git signs with the usual key in that folder | The folder always names its own signing key |
 | A key goes only into the vault | The file is deleted only after a backup was read from its drive and gives the same bytes, and the file was compared once more. Deleting on an SSD isn't wiping |
 

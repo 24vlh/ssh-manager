@@ -294,6 +294,60 @@ public sealed class PcJobTests : DeskTest
         Assert.Single(Files());
     }
 
+    /// <summary>The real ssh says each time what the name means to it, in Windows and in a Linux.</summary>
+    [Fact]
+    public async Task One_name_goes_out_of_one_place_and_stays_away_until_it_is_written_again()
+    {
+        HaveLinux("Ubuntu");
+        string ssh = Path.Combine(Folder, "linux", "bin", "ssh");
+        await File.WriteAllTextAsync(ssh, $"#!/bin/sh\n[ \"$1\" = -V ] && exec /usr/bin/ssh -V\nexec /usr/bin/unshare -rm /bin/sh -c '/usr/bin/mount --bind \"$0\" /root && /usr/bin/mount -t tmpfs none /etc/ssh && HOME=/root exec /usr/bin/ssh \"$@\"' '{LinuxHome}' \"$@\"\n");
+        await File.WriteAllTextAsync(OwnConfig, "Host nas\n  HostName 198.51.100.4\n  User leo\n");
+        var desk = await Opened("Home");
+        foreach (var (who, name) in new[] { ("mira@203.0.113.20", "gate"), ("mira@203.0.113.21:2222", "nas"), ("mira@203.0.113.22", "behind") })
+            using (var visit = desk.Visit(who)) visit.KeepForLater("Home", name);
+        Place Of(string name) => desk.Now.Places.First(place => place.Name == name);
+        desk.Change(Of("behind") with { Through = "gate" });
+        await desk.Change(desk.Now.Pc with { Windows = true, Linux = [new("Ubuntu", true)] });
+        await desk.Settled;
+        string Asked(string name, string word) => Pc.Run(Pc.Ssh!, Folder, "-G", name).Said.Split('\n').First(line => line.StartsWith(word + " ", StringComparison.Ordinal))[(word.Length + 1)..];
+        async Task<NameState> State(string name, string linux) => (await desk.LookAtName(Of(name), linux, default)).State;
+        foreach (string linux in new[] { "", "Ubuntu" }) Assert.Equal("Written, and ssh finds mira@203.0.113.21:2222 with it", (await desk.LookAtName(Of("nas"), linux, default)).Words);
+
+        // Without ours the name means what the person's own lines say. The address goes on working, and so does everything else.
+        Assert.Equal(NameState.TakenBack, (await desk.SetName(Of("nas"), "", false)).State);
+        Assert.Equal(("198.51.100.4", "leo"), (Asked("nas", "hostname"), Asked("nas", "user")));
+        Assert.Equal("2222", Asked("203.0.113.21", "port"));
+        Assert.Equal("203.0.113.20", Asked("gate", "hostname"));
+        Assert.Equal(NameState.Written, await State("nas", "Ubuntu"));
+        // A server behind this one still finds its way.
+        await desk.SetName(Of("gate"), "", false);
+        Assert.Equal("gate", Asked("gate", "hostname"));
+        Assert.Equal("203.0.113.20", Asked(Asked("behind", "proxyjump"), "hostname"));
+
+        // It stays away through other changes and the next start.
+        desk.Change(Of("nas") with { Port = 2223 });
+        await desk.Settled;
+        await desk.DisposeAsync();
+        desk = Start();
+        Assert.True(await desk.Open(Typed()));
+        await desk.Settled;
+        Assert.Equal("leo", Asked("nas", "user"));
+        Assert.Equal(NameState.TakenBack, await State("nas", ""));
+        await desk.SetName(Of("nas"), "", true);
+        Assert.Equal(("203.0.113.21", "2223"), (Asked("nas", "hostname"), Asked("nas", "port")));
+
+        // Another program took our line out of the Linux. Nothing in the vault changed, and the name comes back all the same.
+        string config = Path.Combine(LinuxHome, ".ssh", "config");
+        await File.WriteAllTextAsync(config, "Host nas\n  HostName 198.51.100.4\n");
+        Assert.Equal(NameState.Other, await State("nas", "Ubuntu"));
+        Assert.Equal(NameState.Missing, await State("behind", "Ubuntu"));
+        Assert.Equal(NameState.Written, (await desk.SetName(Of("nas"), "Ubuntu", true)).State);
+        Assert.Equal(NameState.Written, await State("behind", "Ubuntu"));
+        Assert.EndsWith("Host nas\n  HostName 198.51.100.4\n", await File.ReadAllTextAsync(config), StringComparison.Ordinal);
+        Assert.Equal(NameState.TakenBack, (await desk.SetName(Of("nas"), "Ubuntu", false)).State);
+        Assert.Equal(NameState.Written, await State("nas", ""));
+    }
+
     /// <summary>The real Git makes the commit and says itself who signed it.</summary>
     [Fact]
     public async Task A_trial_shows_how_Git_signs_and_a_folder_decides_for_itself()

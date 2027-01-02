@@ -27,4 +27,6 @@ Merge într-unul dintre sistemele tale Linux și îl ține pornit. Merge mai dep
 
 Fiecare server din lista ta are un nume. Ajunge `ssh home-server`, în PowerShell, într-un terminal Windows și într-un Linux pe care l-ai pornit în **Setări**.
 
+Ca să vezi unde știe `ssh` un server, deschide-i meniul cu cele trei puncte și alege **Numele lui în terminale…**. De acolo scoți doar acest nume din Windows sau dintr-un Linux, ori îl scrii din nou, dacă alt program a schimbat setările ssh. Celelalte nume rămân cum sunt.
+
 Git Bash vine cu un ssh al lui, care nu poate întreba SSH Manager. Git merge acolo. Pentru `ssh` folosește PowerShell.

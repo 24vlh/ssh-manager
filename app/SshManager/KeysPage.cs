@@ -46,7 +46,7 @@ internal sealed class KeysPage
     /// <summary>The lock holds for the key in the vault. An open file of it on this PC goes past that, so the row says so.</summary>
     private static RowState Locked(KeyNow key) => key.LiesAt.Length > 0 && key.Protection == Protection.None
         ? new() { Label = T("Locked, but its file lies here"), Detail = T("Every program can read it"), State = State.Caution }
-        : new() { Label = T("Locked"), Detail = T("No program gets it"), State = State.Inactive };
+        : new() { Label = T("Key locked"), Detail = T("No program gets it"), State = State.Inactive };
 
     private static string Opens(KeyNow key) => (key.Opens.IsEmpty, key.Signs) switch
     {

@@ -245,7 +245,7 @@ public sealed partial class RealDesk
             desk.Mark(id, key.Id);
             // A lock can come while the terminal opens. The person has arrived all the same.
             var there = desk.Now.Places.FirstOrDefault(own => own.Id == id) ?? throw new LockedProblem();
-            if (!isGit) await desk.OpenTerminal(name, stop).ConfigureAwait(false);
+            if (!isGit) await desk.OpenTerminal(desk.Here.HiddenIn("").Contains(id) ? ServerName.Hidden(id) : name, stop).ConfigureAwait(false);
             return new(there);
         }
 
@@ -297,6 +297,7 @@ public sealed partial class RealDesk
     private static bool IsGitPlace(TypedServer typed) => typed.IsGit || typed.Login == "git";
 
     /// <summary>A terminal in which ssh goes to a server of the list.</summary>
+    /// <param name="name">What ssh knows it by.</param>
     private async Task OpenTerminal(string name, CancellationToken stop)
     {
         // The server is new in the list, and what ssh reads follows a moment later. The terminal asks right away. A Linux that is still busy has nothing to do with it.
@@ -315,7 +316,7 @@ public sealed partial class RealDesk
             Keep(state => state with { IsWritten = true });
             isLent = true;
             door ??= pc.Open(agent, Setup.LinkCopy);
-            Setup.Update(entries, HereOf(open).Folders.Select(folder => folder.Site));
+            Setup.Update(entries, HereOf(open).Folders.Select(folder => folder.Site), HereOf(open).HiddenIn(""));
         }).ConfigureAwait(false);
         pc.Terminal(["-F", Setup.Servers, name]);
     }

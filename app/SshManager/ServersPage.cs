@@ -52,6 +52,7 @@ internal sealed class ServersPage
             place.IsGit ? new Command(T("Accounts in folders"), () => { window.Open(GitPanels.Site(window, place)); }, "folder") : new Command(T("Details"), () => { window.Open(ServerPanels.Details(window, place)); }, "server"),
             new Command(T("Test the login"), () => { window.Open(ServerPanels.Test(window, [place])); }, "testAccess"),
             new Command(T("Copy the command"), () => { Clipboard.SetText(place.Command); }, "copy", "Ctrl+C"),
+            new Command(T("Its name in terminals…"), () => { window.Open(ServerPanels.Name(window, place)); }, "terminal") { IsHidden = place.IsGit },
             null!,
             new Command(T("Remove"), () => Remove(place), "delete", "Delete") { IsDanger = true }
         ]);

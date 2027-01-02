@@ -151,15 +151,16 @@ public static partial class LinuxSetup
     /// A mark of everything that <see cref="TurnOn"/> would write. As long as it is the same as after the last time, nobody has to look into that Linux, because looking starts it. It is another one too when a
     /// new version of the app writes something else.
     /// </summary>
-    public static string Mark(string name, IEnumerable<Entry> entries, PublicKey? signsWith = null, IEnumerable<LinuxFolder>? folders = null, KeysOfLogin? own = null) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(TurnOn(Usual, name, entries, signsWith, folders, own))));
+    public static string Mark(string name, IEnumerable<Entry> entries, PublicKey? signsWith = null, IEnumerable<LinuxFolder>? folders = null, KeysOfLogin? own = null, IReadOnlySet<string>? hidden = null) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(TurnOn(Usual, name, entries, signsWith, folders, own, hidden))));
 
     /// <summary>The script that writes everything. It can run again at each change, and it only replaces what differs.</summary>
     /// <param name="name">The name of the Linux, as WSL has it.</param>
     /// <param name="signsWith">The key that signs the commits, or null when the person doesn't want that. A Linux that can't sign goes on without it, see <see cref="LinuxFacts.CanSign"/>.</param>
     /// <param name="folders">The folders in which another Git account counts. Those that this Linux doesn't see are left out.</param>
     /// <param name="own">Who opens the keys there, and which key files this login has itself.</param>
-    public static string TurnOn(LinuxFacts facts, string name, IEnumerable<Entry> entries, PublicKey? signsWith = null, IEnumerable<LinuxFolder>? folders = null, KeysOfLogin? own = null)
+    /// <param name="hidden">The servers whose names the person took out of this login.</param>
+    public static string TurnOn(LinuxFacts facts, string name, IEnumerable<Entry> entries, PublicKey? signsWith = null, IEnumerable<LinuxFolder>? folders = null, KeysOfLogin? own = null, IReadOnlySet<string>? hidden = null)
     {
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(entries);
@@ -174,7 +175,7 @@ public static partial class LinuxSetup
         var accounts = facts.KnowsFolders ? Accounts(facts, name, all, folders ?? []).Where(account => HasFile(account.Site.Key!)).ToArray() : [];
         string? FileOf(PublicKey key) => own.Way == LinuxWay.App ? null : own.FileOf(all.Whole(key)?.Id ?? "");
         bool signs = signsWith is not null && facts.CanSign && (own.Way == LinuxWay.App || FileOf(signsWith) is not null);
-        var files = SshConfigWriter.Build(all, address, "~/.ssh/" + SshConfigWriter.Folder, accounts.Select(account => account.Id).Distinct(), "/etc/ssh/ssh_config", own)
+        var files = SshConfigWriter.Build(all, address, "~/.ssh/" + SshConfigWriter.Folder, accounts.Select(account => account.Id).Distinct(), "/etc/ssh/ssh_config", own, hidden)
             .Where(file => file.Key != "agent").ToDictionary();
         files["config"] += LeadToOpen(facts.User);
         // What Git reads in the folders of an account, and an ssh that knows only its key. Without a word about signatures the folder does what everything else does.

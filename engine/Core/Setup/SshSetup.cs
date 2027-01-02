@@ -53,13 +53,14 @@ public sealed class SshSetup(string ssh, string agent)
 
     /// <summary>Write the names of the servers and the public keys. Only files that changed are written, and those of removed keys go.</summary>
     /// <param name="forFolders">The entries of the Git accounts that count in single folders.</param>
-    public void Update(IEnumerable<Entry> entries, IEnumerable<string>? forFolders = null)
+    /// <param name="hidden">The servers whose names the person took out of this account.</param>
+    public void Update(IEnumerable<Entry> entries, IEnumerable<string>? forFolders = null, IReadOnlySet<string>? hidden = null)
     {
         try
         {
             Directory.CreateDirectory(Folder);
             BringLink();
-            var files = SshConfigWriter.Build(entries, agent, "~/.ssh/" + SshConfigWriter.Folder, forFolders, OfComputer);
+            var files = SshConfigWriter.Build(entries, agent, "~/.ssh/" + SshConfigWriter.Folder, forFolders, OfComputer, hidden: hidden);
             // The configuration comes last, so that it never names a file that isn't there yet.
             foreach (var (name, text) in files.OrderBy(file => file.Key == "config")) Replace(Path.Combine(Folder, name), Bytes.GetString(Encoding.UTF8.GetBytes(text)));
             Replace(ForGit, Bytes.GetString(Encoding.UTF8.GetBytes(SshConfigWriter.ForGit(OfComputer))));
@@ -68,9 +69,9 @@ public sealed class SshSetup(string ssh, string agent)
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new Problem(Reason.CannotWrite, SshConfigWriter.Folder, error); }
     }
 
-    public void TurnOn(IEnumerable<Entry> entries, IEnumerable<string>? forFolders = null)
+    public void TurnOn(IEnumerable<Entry> entries, IEnumerable<string>? forFolders = null, IReadOnlySet<string>? hidden = null)
     {
-        Update(entries, forFolders);
+        Update(entries, forFolders, hidden);
         try
         {
             string text = Own();
