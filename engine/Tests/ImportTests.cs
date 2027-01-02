@@ -268,6 +268,42 @@ public class SshConfigTests : Samples
         foreach (string line in new[] { "hostname 2001:db8::7", "port 2222", @"user domain\alex", "identityagent //./pipe/abc", "identitiesonly yes", "stricthostkeychecking true", "forwardagent no", "proxyjump home", "addkeystoagent false" }) Assert.Contains(line, said);
     }
 
+    /// <summary>A server and a Git site can share an address. The real ssh says which port and key each login gets, and it may never offer the key of the other one.</summary>
+    [Theory]
+    [InlineData("192.0.2.40", "192.0.2.40-2", false)]
+    [InlineData("nas", "gitea", true)]
+    [InlineData("nas", "gitea", false)]
+    [InlineData("nas", "192.0.2.40", false)]
+    public void A_server_and_a_git_site_at_one_address_keep_their_own_settings(string serverName, string siteName, bool serverHasTheAddress)
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("The file with the settings names folders of Linux.");
+        using var vault = Create(VaultPath);
+        string one = "", two = "";
+        vault.Change(draft =>
+        {
+            string Key(string name)
+            {
+                using var made = PrivateKey.NewEd25519();
+                return draft.Add(new KeyEntry { Name = name, Public = made.Public.Base64, PrivateFile = new(name, draft.Store("x"u8), 1) });
+            }
+            (one, two) = (Key("K1"), Key("K2"));
+            draft.Add(new ServerEntry { Name = serverName, Address = "192.0.2.40", Login = "alex", Key = one, IsForAddress = serverHasTheAddress });
+            draft.Add(new ServerEntry { Name = siteName, Address = "192.0.2.40", Port = 2222, Login = "git", Key = two, Git = new() });
+        });
+        IO.WriteAllText(File("one-address"), SshConfigWriter.Build(vault.Entries, "//./pipe/abc", "/x")["config"]);
+        string[] Of(string place)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("ssh", ["-F", File("one-address"), "-G", place]) { RedirectStandardOutput = true };
+            using var run = System.Diagnostics.Process.Start(start)!;
+            return [.. run.StandardOutput.ReadToEnd().Split('\n').Where(line => line.StartsWith("port ", StringComparison.Ordinal) || line.StartsWith("user ", StringComparison.Ordinal) || line.StartsWith("identityfile ", StringComparison.Ordinal)).Order()];
+        }
+        string[] server = [$"identityfile /x/{one}.pub", "port 22", "user alex"], site = [$"identityfile /x/{two}.pub", "port 2222", "user git"];
+        Assert.Equal(site, Of("git@192.0.2.40"));
+        Assert.Equal(site, Of(siteName));
+        Assert.Equal(server, Of(serverName));
+        if (serverHasTheAddress) Assert.Equal(server, Of("192.0.2.40"));
+    }
+
     [Fact]
     public void The_own_configuration_only_gets_and_loses_one_line()
     {

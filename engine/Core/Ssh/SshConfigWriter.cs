@@ -58,8 +58,19 @@ public static class SshConfigWriter
             // Someone who types the address gets the same settings. If several entries have it, the person has said which one counts.
             var there = servers.Values.Where(other => string.Equals(other.Address, server.Address, StringComparison.OrdinalIgnoreCase)).ToArray();
             bool counts = there.Length == 1 || (server.IsForAddress && there.Count(other => other.IsForAddress) == 1);
-            string typed = counts && !string.Equals(server.Name, server.Address, StringComparison.OrdinalIgnoreCase) && !servers.Values.Any(other => string.Equals(other.Name, server.Address, StringComparison.OrdinalIgnoreCase)) ? " " + server.Address : "";
-            Say(config, server.Name + typed, server);
+            bool isTyped = counts && !string.Equals(server.Name, server.Address, StringComparison.OrdinalIgnoreCase) && !servers.Values.Any(other => string.Equals(other.Name, server.Address, StringComparison.OrdinalIgnoreCase));
+            // Git and the server can share an address. ssh collects keys from every part that fits, so for the login of Git only the part of the site fits.
+            var site = server.IsGit ? null : SiteAt(server.Address);
+            bool isNamedSo = string.Equals(server.Name, server.Address, StringComparison.OrdinalIgnoreCase);
+            if (site is null || site.Login == server.Login || !(isTyped || isNamedSo)) Say(config, "Host " + server.Name + (isTyped ? " " + server.Address : ""), server);
+            else
+            {
+                if (!isNamedSo) Say(config, "Host " + server.Name, server);
+                Say(config, $"Match originalhost {server.Address} !user {site.Login}", server);
+            }
+            // The line for git clone names the address, so that leads to the site also when its own name is another one.
+            if (server.IsGit && !isTyped && !isNamedSo && SiteAt(server.Address) == server && !servers.Values.Any(other => other != server && other.Login == server.Login && !other.IsGit && string.Equals(other.Address, server.Address, StringComparison.OrdinalIgnoreCase)))
+                Say(config, $"Match originalhost {server.Address} user {server.Login}", server);
             foreach (var host in server.HostKeys)
                 if (PublicKey.TryReadBase64(host.Public, out var trusted)) known.Append(CultureInfo.InvariantCulture, $"{KnownHosts.Name(server.Address, server.Port)} {trusted.Type} {trusted.Base64}\n");
         }
@@ -68,7 +79,7 @@ public static class SshConfigWriter
             if (!servers.TryGetValue(id, out var site) || site.Key is null || !keys.ContainsKey(site.Key)) continue;
             // In that folder the address leads to this account and to nothing else. ssh collects keys from every part that fits, so the rest must not fit.
             var its = new StringBuilder(Mark);
-            Say(its, string.Equals(site.Name, site.Address, StringComparison.OrdinalIgnoreCase) ? site.Name : $"{site.Address} {site.Name}", site);
+            Say(its, "Host " + (string.Equals(site.Name, site.Address, StringComparison.OrdinalIgnoreCase) ? site.Name : $"{site.Address} {site.Name}"), site);
             its.Append(CultureInfo.InvariantCulture, $"\nMatch originalhost *,!{site.Address},!{site.Name}\n  Include config\n");
             if (ofComputer.Length > 0) its.Append(CultureInfo.InvariantCulture, $"  Include \"{ofComputer}\"\n");
             files[ForFolder(id)] = its.ToString();
@@ -78,10 +89,17 @@ public static class SshConfigWriter
         files["known_hosts"] = known.ToString();
         return files;
 
-        void Say(StringBuilder to, string hosts, ServerEntry server)
+        // The account that counts at this address outside of single folders.
+        ServerEntry? SiteAt(string address)
+        {
+            var sites = servers.Values.Where(other => other.IsGit && string.Equals(other.Address, address, StringComparison.OrdinalIgnoreCase)).ToArray();
+            return sites.Length == 1 ? sites[0] : sites.Where(other => other.IsForAddress).Take(2).ToArray() is [var one] ? one : null;
+        }
+
+        void Say(StringBuilder to, string header, ServerEntry server)
         {
             var key = server.Key is { } id ? keys.GetValueOrDefault(id) : null;
-            to.Append(CultureInfo.InvariantCulture, $"\nHost {hosts}\n  HostName {server.Address}\n  Port {server.Port}\n  User {server.Login}\n");
+            to.Append(CultureInfo.InvariantCulture, $"\n{header}\n  HostName {server.Address}\n  Port {server.Port}\n  User {server.Login}\n");
             if (key is not null && PublicKey.TryReadBase64(key.Public, out var shown))
             {
                 string? there = own.ForSsh(server.Key!);
