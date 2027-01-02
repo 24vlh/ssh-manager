@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Jsy.Desktop;
 
 namespace SshManager.Window;
@@ -21,6 +22,10 @@ internal sealed class ServersPage
     private bool isOnTheWay;
     // What the notice above the list is about now.
     private Need shown;
+    // A tunnel can lose its connection, or WSL Manager can stop it. Nobody tells this window.
+    private readonly DispatcherTimer watch = new() { Interval = TimeSpan.FromSeconds(10) };
+    // The panel of a tunnel follows what the tunnel does.
+    private (SidePanel Panel, Tunnel Way)? seen;
 
     public UIElement Content => page;
 
@@ -28,9 +33,9 @@ internal sealed class ServersPage
     {
         this.window = window;
         connect = new Command(T("Connect"), () => Go(window.Desk.Visit(search.Text)), "arrowRight");
-        list.AddColumn(T("Where"), place => new RecordTitle(place.IsGit ? "code" : "server", place.Name, place.Who)).SortBy(place => place.Name).Width = 2;
+        list.AddColumn(T("Where"), place => new RecordTitle(place.Tunnel is not null ? "connection" : place.IsGit ? "code" : "server", place.Name, place.Who)).SortBy(place => place.Name).Width = 2;
         list.AddText(T("Key"), place => place.Key).HideBelow = 620;
-        var last = list.AddColumn(T("Last time"), place => place.State switch
+        var last = list.AddColumn(T("Last time"), place => place.Tunnel is { } way ? TunnelPanels.Now(way) : place.State switch
         {
             PlaceState.Stopped => new RowState { Label = T("Another server key"), Detail = T("We stopped the login"), State = State.Error },
             PlaceState.NotTried => new RowState { Label = T("Not used yet"), State = State.Inactive, SymbolName = "neverDone" },
@@ -39,10 +44,10 @@ internal sealed class ServersPage
         last.Width = 1.3;
         // In a narrow window the name and the address need the room.
         last.StackBelow = 560;
-        list.AddStep(place => place.State == PlaceState.Stopped ? new NextStep(T("See why"), () => Go(window.Desk.Visit(place)))
+        list.AddStep(place => place.Tunnel is { } way ? new NextStep(way.IsOn ? T("Stop") : T("Start"), () => way.IsOn ? TunnelPanels.Stop(window, way) : TunnelPanels.Start(window, way)) : place.State == PlaceState.Stopped ? new NextStep(T("See why"), () => Go(window.Desk.Visit(place)))
             : place.IsGit ? NextStep.None(T("Git uses it"))
-            : new NextStep(T("Connect"), () => Go(window.Desk.Visit(place))), T("Connect"), T("See why"), T("Git uses it"));
-        list.AddMenu(place => T("More for {0}", place.Name), place =>
+            : new NextStep(T("Connect"), () => Go(window.Desk.Visit(place))), T("Connect"), T("See why"), T("Git uses it"), T("Start"), T("Stop"));
+        list.AddMenu(place => T("More for {0}", place.Name), place => place.Tunnel is { } way ? TunnelPanels.Commands(window, way) :
         [
             place.IsGit ? new Command(T("Accounts in folders"), () => { window.Open(GitPanels.Site(window, place)); }, "folder") : new Command(T("Details"), () => { window.Open(ServerPanels.Details(window, place)); }, "server"),
             new Command(T("Test the login"), () => { window.Open(ServerPanels.Test(window, [place])); }, "testAccess"),
@@ -50,26 +55,48 @@ internal sealed class ServersPage
             null!,
             new Command(T("Remove"), () => Remove(place), "delete", "Delete") { IsDanger = true }
         ]);
-        list.Chosen += place => { window.Show(place.IsGit ? GitPanels.Site(window, place) : ServerPanels.Details(window, place)); };
-        list.Activated += place => { if (place.IsGit) window.Open(GitPanels.Site(window, place)); else new Command(T("Connect"), () => Go(window.Desk.Visit(place))).Run(list); };
+        list.Chosen += place => { window.Show(place.Tunnel is { } way ? Of(way) : place.IsGit ? GitPanels.Site(window, place) : ServerPanels.Details(window, place)); };
+        list.Activated += place => { if (place.Tunnel is { } way) window.Open(Of(way)); else if (place.IsGit) window.Open(GitPanels.Site(window, place)); else new Command(T("Connect"), () => Go(window.Desk.Visit(place))).Run(list); };
         search.TextChanged += (_, _) => Fill();
         // The field finds and goes: Enter takes the only place that fits, or the address that was typed.
         search.PreviewKeyDown += (_, press) =>
         {
             if (press.Key != Key.Enter || search.Text.Length == 0) return;
             press.Handled = true;
-            if (list.Items.Count == 1 && list.Items[0] is { IsGit: false } only) new Command(T("Connect"), () => Go(window.Desk.Visit(only))).Run(search);
+            if (list.Items.Count == 1 && list.Items[0] is { IsGit: false, Tunnel: null } only) new Command(T("Connect"), () => Go(window.Desk.Visit(only))).Run(search);
             else if (list.Items.Count == 0 && window.Desk.Read(search.Text) is not null) connect.Run(search);
         };
         var add = new MenuButton(T("Add"), () => new Command[]
         {
             new(T("A server…"), () => { window.Open(ServerPanels.New(window)); }, "server"),
             new(T("GitHub or another Git site…"), () => { window.Open(GitPanels.NewSite(window, null)); }, "code"),
+            new(T("A tunnel…"), () => { window.Open(TunnelPanels.New(window, TunnelKind.ToThere)); }, "connection") { Off = TunnelPanels.WhyNot(window.Desk.Now) },
             new(T("Servers from this PC…"), async () => { await window.TakeIn(null); }, "importFile"),
             new(T("Servers from another folder…"), async () => { if (FileChoice.OpenFolder("old settings", T("Choose the folder with your old ssh settings")) is { } folder) await window.TakeIn([folder]); }, "folder")
         }) { Content = T("Add") };
         page = new ListPage(list) { Tools = new Stack(answer, notice, new Ends(search, add)) };
         test = new Command(T("Test all logins"), () => { window.Open(ServerPanels.Test(window, window.Desk.Now.Places)); }).Button();
+        watch.Tick += (_, _) => { if (window.Desk.Now.Tunnels.Any(way => way.IsOn)) LookAtTunnels(); };
+        page.IsVisibleChanged += (_, _) =>
+        {
+            watch.IsEnabled = page.IsVisible;
+            if (page.IsVisible) LookAtTunnels();
+        };
+    }
+
+    /// <summary>Nobody asked for it, so a Linux that doesn't answer says nothing here. Starting a tunnel there says it.</summary>
+    private async void LookAtTunnels()
+    {
+        if (!window.Desk.Now.IsOpen) return;
+        try { await window.Desk.LookAtTunnels(); }
+        catch (Exception error) when (error is DeskProblem or OperationCanceledException) { }
+    }
+
+    internal SidePanel Of(Tunnel way)
+    {
+        var panel = TunnelPanels.Details(window, way);
+        seen = (panel, way);
+        return panel;
     }
 
     public void Fill()
@@ -91,8 +118,10 @@ internal sealed class ServersPage
         }
         else answer.Show(desk.WorksIn.IsEmpty ? Answer.Unknown : Answer.Yes, sentence);
         // A panel beside the list answers what was typed, so the list shows everything again.
-        var found = desk.Places.Where(place => isOnTheWay || search.Finds(place.Name, place.Who, place.Key, place.IsGit ? "git" : "server")).ToArray();
+        var found = desk.Places.Concat(desk.Tunnels.Select(way => TunnelPanels.Row(desk, way))).Where(place => isOnTheWay || search.Finds(place.Name, place.Who, place.Key, place.Tunnel is not null ? "tunnel" : place.IsGit ? "git" : "server")).ToArray();
         list.SetItems(found);
+        if (seen is { } open && window.Panel != open.Panel) seen = null;
+        else if (seen is { } old && desk.Tunnels.FirstOrDefault(way => way.Id == old.Way.Id) is { } now && now != old.Way) window.Show(Of(now));
         if (search.Text.Length == 0) list.Empty = new EmptyPage("server", T("Where do you want to go?"), T("Type the address of a server above, or paste the line that begins with ssh."));
         else if (found.Length == 0 && window.Desk.Read(search.Text) is { } typed)
             list.Empty = new EmptyPage("server", typed.Who, T("This server isn't in your vault yet."), connect.Button(Look.Main));

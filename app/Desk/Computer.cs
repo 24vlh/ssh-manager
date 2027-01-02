@@ -30,6 +30,10 @@ public interface IComputer
     /// <param name="name">A Linux for its usual login, or a certain login of it, see <see cref="LinuxName"/>.</param>
     /// <returns>The answer belongs to whoever asked.</returns>
     Task<(int Code, Secret Said)> InLinux(string name, Secret script, CancellationToken stop);
+    /// <summary>The names of those that run now. It starts none.</summary>
+    Task<IReadOnlyList<string>> RunningLinuxes(CancellationToken stop);
+    /// <summary>Let a script in the home of this login go on by itself, also after the app has ended. WSL stops a Linux some seconds after the last program that Windows started there. Nobody waits for it.</summary>
+    void Hold(string name, string script);
     /// <summary>Run the ssh of this account with these words, without a terminal and without a question.</summary>
     /// <returns>Everything it said.</returns>
     Task<string> AskSsh(IReadOnlyList<string> words, CancellationToken stop);

@@ -13,6 +13,16 @@ Alege **Adaugă**, apoi **Un server**. Sau scrie în câmpul de pe prima pagină
 
 Cineva a reinstalat serverul sau altcineva răspunde în locul lui. Întreabă înainte să ai încredere în cheia nouă. Nu i s-a trimis nimic, nicio cheie și nicio parolă.
 
+## Un tunel
+
+Un tunel este un drum printr-un server care rămâne deschis pentru alte programe. Alege **Adaugă**, apoi **Un tunel**.
+
+- **Ajungi la ceva din spatele serverului**, de exemplu o bază de date. Programul tău deschide `localhost` cu portul pe care îl alegi, iar serverul duce legătura mai departe.
+- **Arăți pe server ceva de la tine**, de exemplu un site la care lucrezi. Programele de pe server îl deschid acolo.
+- **Navighezi prin server.** Pune adresa ca proxy SOCKS în browser. Orice pagină te vede atunci ca și cum ai fi la server.
+
+Merge într-unul dintre sistemele tale Linux și îl ține pornit. Merge mai departe când închizi SSH Manager și încearcă din nou când se rupe conexiunea. WSL Manager arată aceleași tuneluri. Cheia trebuie să fie pregătită în acel Linux, pentru că un tunel nu îți poate cere o parolă.
+
 ## Într-un terminal
 
 Fiecare server din lista ta are un nume. Ajunge `ssh home-server`, în PowerShell, într-un terminal Windows și într-un Linux pe care l-ai pornit în **Setări**.

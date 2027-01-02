@@ -13,7 +13,7 @@ public enum Reason
     // A server
     NoAnswer, ClosedAtOnce, OtherServerKey, LoginRefused, TakesNoPassword, NeedsMoreThanPassword, NoPlaceForKeys, OpensAllAdministrators,
     // A Linux on this PC
-    NoSystemd, NoOpenssl, NoSshThere, LinkNotReachable, ChangedMeanwhile,
+    NoSystemd, NoOpenssl, NoSshThere, LinkNotReachable, ChangedMeanwhile, PortTaken,
     // The start of the program itself
     CannotStart
 }

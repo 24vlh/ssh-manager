@@ -49,7 +49,7 @@ internal static class LinuxPanels
         RadioButton app = Choice.Pick("way", T("SSH Manager opens them"), T("Recommended. No key lies in this Linux. Your keys work there while the vault is open, and stop when it locks.")),
             each = Choice.Pick("way", T("ssh asks each time"), T("The keys lie there as files, and you type the passphrase at every login. It works without SSH Manager.")),
             once = Choice.Pick("way", T("ssh asks once"), T("The keys lie there as files. After the first time a key stays open for every program of this login, also while your vault is locked.")),
-            none = Choice.Pick("way", T("Not at all"), T("SSH Manager takes its lines out of ssh and Git there. Key files that lie there stay."));
+            none = Choice.Pick("way", T("Not at all"), T("SSH Manager takes its lines out of ssh and Git there. Key files and saved tunnels stay, and no tunnel runs."));
         var time = new Picker<int>(T("Choose a time")) { Options = Times() };
         time.Choose(Times().Any(one => one.Value == linux.Minutes) ? linux.Minutes : 0);
         var timed = Choice.With(once, new Field(T("A key stays _open"), time, T("A key can have a time of its own, on the page On this PC.")));

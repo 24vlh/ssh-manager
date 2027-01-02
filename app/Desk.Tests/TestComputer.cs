@@ -124,6 +124,12 @@ internal sealed class TestComputer : IComputer
         return (code, new(said));
     }
 
+    /// <summary>Those that run now. Null is all of them.</summary>
+    public IReadOnlyList<string>? Running { get; set; }
+    public Task<IReadOnlyList<string>> RunningLinuxes(CancellationToken stop) => Task.FromResult(Running ?? [.. Linuxes.Select(one => one.Name)]);
+    public ConcurrentQueue<(string Linux, string Script)> Held { get; } = [];
+    public void Hold(string name, string script) => Held.Enqueue((name, script));
+
     public async Task<string> AskSsh(IReadOnlyList<string> words, CancellationToken stop)
     {
         var start = new ProcessStartInfo(Ssh!, words) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };

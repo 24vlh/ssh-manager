@@ -34,6 +34,8 @@ public enum PlaceState { Works, NotTried, Stopped }
 /// <param name="Command">What a person types in a terminal to get there.</param>
 public sealed record Place(string Id, string Name, string Who, string Key, PlaceState State, DateTime? Used, string Command, bool IsGit = false)
 {
+    /// <summary>Not null for the row of a tunnel, which stands in the same list.</summary>
+    public Tunnel? Tunnel { get; init; }
     public ImmutableArray<FolderAccount> Folders { get; init; } = [];
     public int Port { get; init; } = 22;
     /// <summary>The name of the server on the way there, or empty.</summary>
@@ -46,6 +48,21 @@ public sealed record Place(string Id, string Name, string Who, string Key, Place
     public string SiteAddress { get; init; } = "";
     public string Login => Who.Contains('@', StringComparison.Ordinal) ? Who[..Who.IndexOf('@', StringComparison.Ordinal)] : "";
     public string Address => Who[(Who.IndexOf('@', StringComparison.Ordinal) + 1)..];
+}
+
+/// <summary>A way through a server that stays open for other programs. It runs in a Linux.</summary>
+/// <param name="Through">The name of the server.</param>
+/// <param name="Port">Where it begins: here, or on the server when it shows something of this PC.</param>
+/// <param name="Goal">Where it ends, for example "db.internal:5432". Empty for <see cref="TunnelKind.Browse"/>.</param>
+/// <param name="Since">Since when it runs, or null.</param>
+public sealed record Tunnel(string Id, string Name, TunnelKind Kind, string Through, int Port, string Goal, string Linux, bool StartsWithLinux, DateTime? Since)
+{
+    /// <summary>Why it has no connection although it is on, or empty.</summary>
+    public string Trouble { get; init; } = "";
+    /// <summary>It runs, or it has no connection and tries again.</summary>
+    public bool IsOn => Since is not null || Trouble.Length > 0;
+    /// <summary>What another program gets as its address.</summary>
+    public string Address => Kind == TunnelKind.FromHere ? $"{Through}:{Port}" : $"localhost:{Port}";
 }
 
 /// <summary>In this folder Git knows the person by another name.</summary>
@@ -258,6 +275,7 @@ public sealed record WindowsAgentNow(ImmutableArray<string> Ours, ImmutableArray
 /// <param name="Left">Hints that the person has seen and left, by their name.</param>
 public sealed record Desk(VaultNow? Vault, bool IsOpen, PcNow Pc, ImmutableArray<Place> Places, ImmutableArray<KeyNow> Keys, ImmutableArray<string> Left)
 {
+    public ImmutableArray<Tunnel> Tunnels { get; init; } = [];
     /// <summary>It runs as administrator, unlike the other programs of the person. See <see cref="IComputer.IsRaised"/>.</summary>
     public bool IsRaised { get; init; }
     /// <summary>The last one who asked again after the person had said no, or empty. For ten minutes it gets no key and no question, because some programs try every minute.</summary>
@@ -381,6 +399,17 @@ public interface IDesk : IKeyFiles
     void Use(GitSite site, string key, string account);
     /// <summary>The name that Git writes into commits now.</summary>
     string GitName { get; }
+
+    // ---- Tunnels
+    /// <summary>What the tunnels do now. A Linux that stands still is not started for it.</summary>
+    Task LookAtTunnels();
+    /// <summary>A new one, or a change. One that runs ends with it. The answer is the saved one.</summary>
+    Task<Tunnel> Save(Tunnel tunnel);
+    /// <summary>It runs when this ends. Otherwise a <see cref="DeskProblem"/> says why not.</summary>
+    Task Start(Tunnel tunnel);
+    Task Stop(Tunnel tunnel);
+    Task StartWithLinux(Tunnel tunnel, bool on);
+    Task Remove(Tunnel tunnel);
 
     // ---- The agent of Windows
     Task<WindowsAgentNow> LookIntoWindowsAgent();

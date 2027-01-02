@@ -243,7 +243,7 @@ public sealed partial class RealDesk : IDesk, IAgentOwner, IAsyncDisposable
         var shown = new PcNow(state.Windows, state.Git, NameOf(entries, Here.SignsWith), [.. linux], state.LockAfter, state.StartsWithWindows) { HasGit = pc.Git is not null, LocksWithWindows = state.LocksWithWindows };
         string trouble = Said(settingsTrouble ?? linuxTrouble);
         var made = state.Vault.Length == 0 ? Desk.Empty with { Pc = shown }
-            : open is not null ? new Desk(MakeVault(open), true, shown, MakePlaces(entries), MakeKeys(open, entries), Here.Left) { Silenced = silenced?.Who.Words ?? "" }
+            : open is not null ? new Desk(MakeVault(open), true, shown, MakePlaces(entries), MakeKeys(open, entries), Here.Left) { Silenced = silenced?.Who.Words ?? "", Tunnels = MakeTunnels() }
             : new Desk(MakeVault(null), false, shown, [], [], Here.Left);
         return made with { Trouble = trouble, IsForgetful = file.IsOwed && file.Unread.Length == 0, Unread = file.Unread, IsRaised = pc.IsRaised };
     }
@@ -304,6 +304,8 @@ public sealed partial class RealDesk : IDesk, IAgentOwner, IAsyncDisposable
             if (vault is not { } open) return;
             if (isMinute)
             {
+                // One that starts with its Linux runs by then, and somebody has to keep that Linux running.
+                if (State.Tunnels.Values.Any(all => all.Any(one => one.StartsWithLinux))) _ = LookAtTunnelsQuietly();
                 SaveUses(open);
                 if (LookBeside(open)) Show();
             }

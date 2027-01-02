@@ -25,6 +25,7 @@ Nothing is installed, and .NET is included. The program is not signed, so Window
 | Get onto a server | Type its name, its address or a whole `ssh` line into the first page. A terminal opens. At the first visit you confirm the key of the server, and its password puts your key there |
 | Pull and push without a password | **Add**, then **GitHub or another Git site**. GitLab, Bitbucket, Codeberg and a server of your own work too. A folder can have another account |
 | Sign your commits | **Settings**, **Sign my commits** |
+| Keep a way open through a server: to a database behind it, for a site of yours, or for the browser | **Add**, **A tunnel…**. It runs in a Linux |
 | Work in a Linux on this PC | **Settings** has a switch for each Linux. No key lies in it |
 | See what a key file is, check it, compare it with another one | **On this PC**. It works before there is a vault |
 | Make a key as a file, repair one that `ssh` refuses, delete one | **On this PC**, for your account in Windows, any folder, or a login of a Linux |
@@ -69,7 +70,7 @@ So that `ssh` and Git find your keys, the app also writes this, each part only w
 | `.ssh\jsy-ssh-manager` in your profile | Names, addresses and public keys. No private key |
 | The settings of Git for your account | How Git logs in and signs |
 | The programs that start with Windows | SSH Manager, with **Be ready when I sign in to Windows** |
-| A Linux that you connected | The same line and folder for `ssh`, one line in `~/.gitconfig`, and two small files in `~/.config/systemd/user` |
+| A Linux that you connected | The same line and folder for `ssh`, one line in `~/.gitconfig`, and two small files in `~/.config/systemd/user`. Tunnels have one more there, and their list, `~/.ssh/jsy-linux/tunnels`, is the one of WSL Manager too |
 
 **Settings**, **What these switches change** shows every file. Each switch takes back what it wrote and leaves everything of yours as it was. Turn all of them off before you delete the folder of the app.
 

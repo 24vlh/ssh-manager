@@ -226,7 +226,7 @@ public static partial class LinuxSetup
             text.Append("if [ -s \"$ssh/config\" ] && [ ! -e \"$ssh/config.before-ssh-manager\" ]; then cp -pL \"$ssh/config\" \"$ssh/config.before-ssh-manager\"; fi\n");
             Replace(text, facts.Config, with);
         }
-        return text.Append("echo end\n").ToString();
+        return text.Append(LinuxTunnels.TakeUp).Append("echo end\n").ToString();
     }
 
     /// <summary>The script that takes everything back. The person's own configuration loses our line and keeps every other byte.</summary>
@@ -237,7 +237,7 @@ public static partial class LinuxSetup
         string without = SshConfigWriter.WithoutInclude(facts.Config);
         if (without != facts.Config) Replace(text, facts.Config, without);
         return text.Append(GitNoMore).Append(SignNoMore).Append(CultureInfo.InvariantCulture, $$"""
-            {{NoSocket}}{{NoOpener}}{{NoKeeper}}{{TakeUnits}}rm -rf "$dir/open"
+            {{NoSocket}}{{NoOpener}}{{NoKeeper}}{{LinuxTunnels.LetGo}}{{TakeUnits}}rm -rf "$dir/open"
             rm -f "$dir/config" "$dir/known_hosts" {{OfEntries}}
             systemctl --user daemon-reload 2> /dev/null || true
             if [ -d "$dir" ]; then rmdir "$dir" 2> /dev/null || true; fi

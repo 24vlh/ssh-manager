@@ -7,6 +7,7 @@ using Jsy.Desktop.Testing;
 using SshManager.Window;
 using SshManager.Window.Tests;
 using static Jsy.Desktop.Testing.Checks;
+using TunnelKind = SshManager.TunnelKind;
 
 /// <summary>
 /// Does the jobs as a person does them, or photographs the screens: pictures FOLDER [1/3 [Light,Narrow]], tour FILE [1/2], widths [1/3].
@@ -98,7 +99,7 @@ internal static class Program
                 return Screens().Widths(piece is [var own] ? own : "1/1");
             });
             // The screens in Romanian open without a press, so they prove no way.
-            int failed = Run(arguments, before: null, [.. Jobs(Window), .. VaultChecks.Jobs(Window), .. KeyScreens.Jobs(Window), .. FileScreens.Jobs(Window), .. Spoken.Jobs(all, () => new(started, new Invented(Invented.Usual))),
+            int failed = Run(arguments, before: null, [.. Jobs(Window), .. VaultChecks.Jobs(Window), .. KeyScreens.Jobs(Window), .. FileScreens.Jobs(Window), .. TunnelChecks.Jobs(Window), .. Spoken.Jobs(all, () => new(started, new Invented(Invented.Usual))),
                 .. Spoken.Menus(all.Where(one => Review.Menus.Contains(one.Name)), () => new(started, new Invented(Invented.Usual)))]);
             return failed + Reached.Report(arguments);
         }
@@ -320,6 +321,12 @@ internal static class Program
         Add("NewKeyOpen", screen => { ToKeys(screen); screen.Press(T("New key")); screen.Wait(200); Parts<System.Windows.Controls.CheckBox>(screen.Window).First(box => box.IsVisible && System.Windows.Automation.AutomationProperties.GetName(box) == T("No passphrase")).IsChecked = true; });
         Add("TakeIn", screen => { ToKeys(screen); Of(screen).Open(KeyPanels.TakeIn(Of(screen), Invented.Dropped)); });
         Add("KeyMenu", screen => { ToKeys(screen); screen.Press(T("More for {0}", "Work")); screen.Wait(300); });
+        Add("ServersTunnels", screen => Show(screen, Invented.WithTunnels));
+        Add("TunnelNew", screen => { Show(screen, Invented.WithTunnels); Of(screen).Open(TunnelPanels.New(Of(screen), TunnelKind.ToThere)); });
+        Add("TunnelNewMine", screen => { Show(screen, Invented.WithTunnels); Of(screen).Open(TunnelPanels.New(Of(screen), TunnelKind.FromHere)); });
+        Add("TunnelRuns", screen => { Show(screen, Invented.WithTunnels); Of(screen).Open(TunnelPanels.Details(Of(screen), Invented.WithTunnels.Tunnels[0])); });
+        Add("TunnelStopped", screen => { Show(screen, Invented.WithTunnels); Of(screen).Open(TunnelPanels.Details(Of(screen), Invented.WithTunnels.Tunnels[2])); });
+        Add("TunnelMenu", screen => { Show(screen, Invented.WithTunnels); screen.Wait(300); screen.Press(T("More for {0}", "Shop database")); screen.Wait(300); });
         Add("KeyForGit", screen => { ToKeys(screen); Of(screen).Open(GitUse.Make(Of(screen), KeyOf(screen, "Work"), true)); });
         Add("KeyForGitOff", screen => { Show(screen, Invented.GitOff); screen.Page(T("Keys")); Of(screen).Open(GitUse.Make(Of(screen), KeyOf(screen, "Work"), true)); });
         Add("KeyForGitWorks", screen => { ToKeys(screen); Of(screen).Open(GitUse.Make(Of(screen), KeyOf(screen, "GitHub"), true)); screen.Press(T("Save and try it")); screen.Wait(600); });

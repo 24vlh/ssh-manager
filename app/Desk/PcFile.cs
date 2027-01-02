@@ -54,6 +54,8 @@ internal sealed record PcState
     public ImmutableDictionary<string, int> LinuxMinutes { get; init; } = ImmutableDictionary<string, int>.Empty;
     /// <summary>The key files that lie in such a login themselves, by the entry of the same key in the vault. Known since the last look, so that nothing starts a Linux only to ask.</summary>
     public ImmutableDictionary<string, ImmutableDictionary<string, string>> LinuxFiles { get; init; } = ImmutableDictionary<string, ImmutableDictionary<string, string>>.Empty;
+    /// <summary>The tunnels that are saved in such a login. Known since the last look, as the files are.</summary>
+    public ImmutableDictionary<string, ImmutableArray<LinuxTunnel>> Tunnels { get; init; } = ImmutableDictionary<string, ImmutableArray<LinuxTunnel>>.Empty;
     /// <summary>What a Linux lacked the last time, by its name.</summary>
     public ImmutableDictionary<string, LinuxNeeds> LinuxNeeds { get; init; } = ImmutableDictionary<string, LinuxNeeds>.Empty;
     /// <summary>ssh or Git may have something from the app. It is set before the first of it is written, and it goes when all of it is taken back.</summary>

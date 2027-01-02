@@ -18,7 +18,7 @@ Deschide pagina **Pe acest PC** și alege Linux-ul și utilizatorul lui. Acolo c
 
 ## Deschide și închide o cheie acolo
 
-Coloana **Deschisă pentru ssh** de pe acea pagină spune ce chei pot folosi `ssh` și Git ale acestui utilizator fără să întrebe. **Deschide…** deschide o cheie pentru timpul pe care îl alegi, iar **Închide** o închide imediat. Meniul de lângă utilizator închide toate cheile.
+Coloana **Pentru ssh** de pe acea pagină spune ce chei pot folosi `ssh` și Git ale acestui utilizator fără să întrebe. **Deschide…** deschide o cheie pentru timpul pe care îl alegi, iar **Închide** o închide imediat. Meniul de lângă utilizator închide toate cheile.
 
 **Mereu, de la fiecare pornire** deschide singură o cheie de câte ori pornește acest Linux, și cât timp SSH Manager este închis. Pentru asta parola ei stă în acest Linux, criptată, și tot acolo stă și ce o deschide. Așa că cine poate citi fișierele acestui utilizator poate folosi cheia. Alege alt timp, și parola se șterge de acolo.
 

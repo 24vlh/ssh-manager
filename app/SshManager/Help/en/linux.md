@@ -18,7 +18,7 @@ Open the page **On this PC** and choose the Linux and its login. There you make 
 
 ## Open and close a key there
 
-The column **Open for ssh** on that page says which keys `ssh` and Git of this login can use without asking. **Open…** opens a key for the time that you choose, and **Close** ends it at once. The menu beside the login closes every key.
+The column **For ssh** on that page says which keys `ssh` and Git of this login can use without asking. **Open…** opens a key for the time that you choose, and **Close** ends it at once. The menu beside the login closes every key.
 
 **Always, from every start** opens a key by itself whenever this Linux starts, also while SSH Manager is closed. For that its passphrase lies in this Linux, encrypted, and what opens it lies there too. So whoever can read the files of this login can use the key. Choose another time, and the passphrase is deleted there.
 

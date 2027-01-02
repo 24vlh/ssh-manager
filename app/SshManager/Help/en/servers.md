@@ -13,6 +13,16 @@ Choose **Add**, then **A server**. Or type a name, an address or a whole line su
 
 Somebody installed the server again, or somebody else answers in its place. Ask before you trust the new key. Nothing was sent to it, no key and no password.
 
+## A tunnel
+
+A tunnel is a way through a server that stays open for other programs. Choose **Add**, then **A tunnel**.
+
+- **Reach something behind the server**, for example a database. Your program opens `localhost` with the port that you choose, and the server passes it on.
+- **Show something of mine on the server**, for example a site that you are making. Programs on the server open it there.
+- **Browse through the server.** Enter the address as a SOCKS proxy in your browser. Every page then sees you as if you were at the server.
+
+It runs in one of your Linuxes and keeps that one running. It goes on when you close SSH Manager, and it tries again when the connection breaks. WSL Manager shows the same tunnels. The key has to be ready in that Linux, because a tunnel can't ask you for a passphrase.
+
 ## In a terminal
 
 Every server in your list has a name. `ssh home-server` is enough, in PowerShell, in a Windows terminal and in a Linux that you turned on in **Settings**.

@@ -22,6 +22,57 @@ internal sealed partial class Invented : IDesk
 
     public Invented(Desk now) => Now = now;
 
+    /// <summary>How often the window looked.</summary>
+    public int LooksAtTunnels { get; private set; }
+    /// <summary>What the next start says, or empty.</summary>
+    public string NoTunnel { get; set; } = "";
+    public Task LookAtTunnels() { LooksAtTunnels++; return Task.CompletedTask; }
+
+    public async Task<Tunnel> Save(Tunnel tunnel)
+    {
+        await Work();
+        MayRefuse();
+        Done.Add($"save tunnel {tunnel.Name} {tunnel.Kind} {tunnel.Through} {tunnel.Port} {tunnel.Goal} {tunnel.Linux} {tunnel.StartsWithLinux}");
+        var saved = tunnel with { Id = tunnel.Id.Length > 0 ? tunnel.Id : "t" + (Now.Tunnels.Length + 1), Since = null, Trouble = "" };
+        Set(Now with { Tunnels = [.. Now.Tunnels.Where(one => one.Id != saved.Id), saved] });
+        return saved;
+    }
+
+    public async Task Start(Tunnel tunnel)
+    {
+        await Work();
+        MayRefuse();
+        if (NoTunnel.Length > 0) throw new DeskProblem(NoTunnel);
+        Done.Add("start tunnel " + tunnel.Name);
+        Set(tunnel, one => one with { Since = DateTime.Now, Trouble = "" });
+    }
+
+    public async Task Stop(Tunnel tunnel)
+    {
+        await Work();
+        Done.Add("stop tunnel " + tunnel.Name);
+        Set(tunnel, one => one with { Since = null, Trouble = "" });
+    }
+
+    /// <summary>The connection goes, and the tunnel tries again.</summary>
+    public void Breaks(Tunnel tunnel, string why) => Set(tunnel, one => one with { Since = null, Trouble = why });
+
+    public async Task StartWithLinux(Tunnel tunnel, bool on)
+    {
+        await Work();
+        Done.Add($"tunnel {tunnel.Name} starts by itself: {on}");
+        Set(tunnel, one => one with { StartsWithLinux = on });
+    }
+
+    public async Task Remove(Tunnel tunnel)
+    {
+        await Work();
+        Done.Add("remove tunnel " + tunnel.Name);
+        Set(Now with { Tunnels = Now.Tunnels.RemoveAll(one => one.Id == tunnel.Id) });
+    }
+
+    private void Set(Tunnel tunnel, Func<Tunnel, Tunnel> change) => Set(Now with { Tunnels = [.. Now.Tunnels.Select(one => one.Id == tunnel.Id ? change(one) : one)] });
+
     private static readonly string Ssh = DiskFolder;
     private static PcNow Pc => new(true, true, "GitHub", [new("Ubuntu", true), new("Debian", false, Sentences.Of(LinuxNeeds.Systemd, "Debian"), LinuxNeeds.Systemd)], PcNow.UsualTime, true);
 
@@ -75,6 +126,16 @@ internal sealed partial class Invented : IDesk
         }
     }
 
+    /// <summary>One of each kind, and one that stopped by itself.</summary>
+    public static Desk WithTunnels => Usual with
+    {
+        Tunnels =
+        [
+            new("t1", "Shop database", TunnelKind.ToThere, "web-1", 5433, "db.internal:5432", "Ubuntu", true, At(0, 7, 38)),
+            new("t2", "My site for the client", TunnelKind.FromHere, "web-1", 8080, "localhost:3000", "Ubuntu", false, null),
+            new("t3", "Browse from home", TunnelKind.Browse, "home-server", 1080, "", "Ubuntu", true, null) { Trouble = T("{0} didn't answer in time.", "home-server") }
+        ]
+    };
     /// <summary>Nothing of Git is switched on yet.</summary>
     public static Desk GitOff => Usual with { Pc = Pc with { Git = false, SignsWith = "", Linux = [new("Ubuntu", false), Pc.Linux[1]] } };
     public static Desk Locked => Usual with { IsOpen = false };

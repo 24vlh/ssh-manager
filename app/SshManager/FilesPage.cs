@@ -39,8 +39,9 @@ internal sealed class FilesPage
         this.window = window;
         list.AddColumn(T("Key file"), _ => new RecordTitle("file"), (cell, file) => (cell.Title, cell.Detail) = (file.Name, file.InVault is { Length: > 0 } name ? T("{0}, in your vault as {1}", file.Kind, name) : file.Kind)).SortBy(file => file.Name).Width = 1.4;
         list.AddColumn(T("State"), State).Width = 1.5;
-        ready = list.AddColumn(T("Open for ssh"), Ready);
-        ready.Width = 1.4;
+        ready = list.AddColumn(T("For ssh"), Ready);
+        // Beside an open panel a name such as id_ed25519 needs the room more.
+        ready.Width = 1.1;
         ready.HideBelow = double.MaxValue;
         ready.StackBelow = 560;
         comment = list.AddText(T("Comment"), file => file.Comment);

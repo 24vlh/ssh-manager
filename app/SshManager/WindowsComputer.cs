@@ -121,6 +121,21 @@ public sealed partial class WindowsComputer : IComputer, IDisposable
         }
     }
 
+    public async Task<IReadOnlyList<string>> RunningLinuxes(CancellationToken stop)
+    {
+        string program = Path.Combine(System32, "wsl.exe");
+        if (!File.Exists(program)) return [];
+        var (_, said) = await Ask(program, System32, ["--list", "--running", "--quiet"], stop).ConfigureAwait(false);
+        return said.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    public void Hold(string name, string script)
+    {
+        var (login, linux) = LinuxName.Parts(name);
+        var start = new ProcessStartInfo(Path.Combine(System32, "wsl.exe"), ["-d", linux, .. login.Length == 0 ? Array.Empty<string>() : ["-u", login], "--cd", "~", "--exec", "/bin/sh", script]) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = System32 };
+        using var _ = Process.Start(start);
+    }
+
     public async Task<string> AskSsh(IReadOnlyList<string> words, CancellationToken stop) => (await Ask(Ssh ?? throw new Problem(Reason.Missing, Sentences.SshOfWindows), Person, words, stop).ConfigureAwait(false)).Said;
 
     public Task<(int Code, string Said)> AskGit(string folder, IReadOnlyList<string> words, CancellationToken stop) => Ask(Git ?? throw new Problem(Reason.Missing, "Git"), folder, words, stop);

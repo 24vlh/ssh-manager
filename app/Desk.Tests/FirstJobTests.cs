@@ -61,7 +61,7 @@ public abstract class DeskTest : IAsyncDisposable
         Tool("systemctl", hasSystemd ? "exit 0" : "exit 1");
         Tool("ssh-link.exe", "exit 2");
         Tool("wslpath", $"case \"$2\" in 'C:\\') echo '{Folder}/linux/c/' ;; *) printf '%s' '{tools}/ssh-link.exe' ;; esac");
-        foreach (string usual in new[] { "sh", "base64", "cat", "mkdir", "rm", "mv", "cp", "chmod", "sed", "grep", "printf", "id", "ls", "head", "cut", "tr", "test", "readlink", "dirname", "cmp", "mktemp", "sha256sum", "git", "ssh-keygen", "awk", "uname", "rmdir", "touch", "sort", "find", "ln", "env", "timeout", "sleep", "stat", "od", "tail", "wc", "env", "ssh-agent", "ssh-add" }.Distinct())
+        foreach (string usual in new[] { "sh", "base64", "cat", "mkdir", "rm", "mv", "cp", "chmod", "sed", "grep", "printf", "id", "ls", "head", "cut", "tr", "test", "readlink", "dirname", "cmp", "mktemp", "sha256sum", "git", "ssh-keygen", "awk", "uname", "rmdir", "touch", "sort", "find", "ln", "env", "timeout", "sleep", "date", "stat", "od", "tail", "wc", "env", "ssh-agent", "ssh-add" }.Distinct())
             if (File.Exists("/usr/bin/" + usual)) File.CreateSymbolicLink(Path.Combine(tools, usual), "/usr/bin/" + usual);
         if (hasSsh) Tool("ssh", "echo 'OpenSSH_9.6p1 Ubuntu-3ubuntu13.5, OpenSSL 3.0.13' >&2");
         if (!Pc.Has.Contains(name)) Pc.Has.Add(name);
