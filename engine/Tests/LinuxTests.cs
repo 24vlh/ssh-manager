@@ -149,7 +149,7 @@ public sealed class LinuxTests : Samples
         Assert.Equal((0, "end\n"), Run(LinuxSetup.TurnOff(Look())));
         Assert.Equal(own, IO.ReadAllBytes(Own));
         Assert.Equal(["mine.pub"], Directory.GetFiles(Ours).Select(Path.GetFileName));
-        Assert.Empty(Directory.GetFiles(Units));
+        Assert.False(Directory.Exists(Units));
         Assert.False(IO.Exists(File("x")));
     }
 
@@ -192,7 +192,7 @@ public sealed class LinuxTests : Samples
         // The person doesn't want signatures any more, and the servers stay.
         Assert.Equal(0, Run(LinuxSetup.TurnOn(Look(), "Ubuntu", vault.Entries)).Code);
         Assert.Equal(before, IO.ReadAllText(Path.Combine(Home, ".gitconfig")));
-        Assert.Equal(["config", "known_hosts"], Directory.GetFiles(Ours).Select(Path.GetFileName).Order());
+        Assert.Equal(["config", "known_hosts", "made"], Directory.GetFiles(Ours).Select(Path.GetFileName).Order());
         Assert.Equal(0, Run(LinuxSetup.TurnOn(Look(), "Ubuntu", vault.Entries, key.Public)).Code);
         Assert.Equal(0, Run(LinuxSetup.TurnOff(Look())).Code);
         Assert.Equal(before, IO.ReadAllText(Path.Combine(Home, ".gitconfig")));
@@ -238,7 +238,7 @@ public sealed class LinuxTests : Samples
         Assert.Equal("mira@example.com", Of(drive, "user.email"));
         Assert.DoesNotContain("signingKey", IO.ReadAllText(Path.Combine(Ours, $"git-{site}.config")));
         On(null, folders[2]);
-        Assert.Equal(["config", "known_hosts"], Directory.GetFiles(Ours).Select(Path.GetFileName).Where(file => !file!.EndsWith(".pub", StringComparison.Ordinal)).Order());
+        Assert.Equal(["config", "known_hosts", "made"], Directory.GetFiles(Ours).Select(Path.GetFileName).Where(file => !file!.EndsWith(".pub", StringComparison.Ordinal)).Order());
         On(usual.Public, folders);
         Assert.Equal(0, Run(LinuxSetup.TurnOff(Look())).Code);
         Assert.Equal(own + "[user]\n\tname = Somebody\n", IO.ReadAllText(Path.Combine(Home, ".gitconfig")));
@@ -346,7 +346,7 @@ public sealed class LinuxTests : Samples
         Assert.False(IO.Exists(Path.Combine(Ours, "git")));
         Assert.Equal((0, "end\n"), Run(LinuxSetup.TurnOff(Facts())));
         Assert.False(Directory.Exists(Ours));
-        Assert.Empty(Directory.GetFiles(Units));
+        Assert.False(Directory.Exists(Units));
         Assert.True(IO.Exists(file));
         Assert.NotEqual(LinuxSetup.Mark("U", vault.Entries, null, null, own), LinuxSetup.Mark("U", vault.Entries));
     }
@@ -377,6 +377,32 @@ public sealed class LinuxTests : Samples
         LinuxFacts facts = new(1000, new(9, 6), LinuxSession.Ready, "/x", "") { Drives = "/mnt/" };
         Assert.Equal(expected, LinuxSetup.FolderIn(facts, "Ubuntu", folder));
         if (folder[1] == ':') Assert.Null(LinuxSetup.FolderIn(facts with { Drives = "" }, "Ubuntu", folder));
+    }
+
+    /// <summary>The folder for systemd goes again when the app made it, and only the part that it made. What somebody else put there stays.</summary>
+    [Theory]
+    [InlineData("", LinuxWay.App, false, "")]
+    [InlineData("", LinuxWay.UntilItStops, false, "")]
+    [InlineData(".config", LinuxWay.App, false, ".config")]
+    [InlineData(".config/systemd/user", LinuxWay.App, false, ".config/systemd/user")]
+    [InlineData("", LinuxWay.App, true, ".config/systemd/user")]
+    public void The_folder_for_systemd_goes_only_when_it_is_ours_and_empty(string before, LinuxWay way, bool somebodyElse, string after)
+    {
+        if (before.Length > 0) Directory.CreateDirectory(Path.Combine(Home, before));
+        using var vault = Create(VaultPath);
+        KeysOfLogin own = new(way, new Dictionary<string, string>());
+        for (int time = 0; time < 2; time++) Assert.Equal((0, "end\n"), Run(LinuxSetup.TurnOn(Look(), "Ubuntu", vault.Entries, null, null, own)));
+        Assert.NotEmpty(Directory.GetFiles(Units));
+        // systemd can leave the folder of its own links behind.
+        Directory.CreateDirectory(Path.Combine(Units, "sockets.target.wants"));
+        if (somebodyElse) IO.WriteAllText(Path.Combine(Units, "backup.service"), "of the person");
+        // Another way of the keys in between forgets nothing.
+        Assert.Equal((0, "end\n"), Run(LinuxSetup.TurnOn(Look(), "Ubuntu", vault.Entries, null, null, new(LinuxWay.EachTime, new Dictionary<string, string>()))));
+        Assert.Equal((0, "end\n"), Run(LinuxSetup.TurnOff(Look())));
+        Assert.False(Directory.Exists(Ours));
+        string[] left = [.. new[] { ".config", ".config/systemd", ".config/systemd/user" }.Where(one => Directory.Exists(Path.Combine(Home, one)))];
+        Assert.Equal(after, left.LastOrDefault() ?? "");
+        Assert.Equal(somebodyElse, IO.Exists(Path.Combine(Units, "backup.service")));
     }
 
     [Fact]

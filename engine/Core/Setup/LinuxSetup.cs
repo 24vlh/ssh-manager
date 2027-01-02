@@ -196,7 +196,7 @@ public static partial class LinuxSetup
             """);
         if (own.Way == LinuxWay.App)
         {
-            text.Append(NoKeeper).Append("mkdir -p \"$units\"\n");
+            text.Append(NoKeeper).Append(MakeUnits);
             Put(text, "$units/" + Socket, "# Written by SSH Manager.\n[Unit]\nDescription=Your keys in SSH Manager\n\n[Socket]\nListenStream=%t/jsy-ssh-manager.sock\nSocketMode=0600\nAccept=yes\nMaxConnections=32\nRemoveOnStop=yes\n\n[Install]\nWantedBy=sockets.target\n");
             Put(text, "$units/" + Service, $"# Written by SSH Manager.\n[Unit]\nDescription=One use of your keys in SSH Manager\nCollectMode=inactive-or-failed\n\n[Service]\nExecStart={ForSystemd(facts.Link)} linux {ForSystemd(name)}\nStandardInput=socket\nStandardOutput=socket\nStandardError=journal\n");
             text.Append("systemctl --user daemon-reload\nsystemctl --user enable --now " + Socket + " 2> /dev/null\n");
@@ -206,7 +206,7 @@ public static partial class LinuxSetup
             text.Append(NoSocket);
             if (own.Way == LinuxWay.UntilItStops)
             {
-                text.Append("mkdir -p \"$units\"\n");
+                text.Append(MakeUnits);
                 // An agent of this login alone. It ends with the session, and with it every key that it kept open.
                 Put(text, "$units/" + Keeper, "# Written by SSH Manager.\n[Unit]\nDescription=Keys that ssh opened once\n\n[Service]\nExecStartPre=-/usr/bin/env rm -f %t/jsy-ssh-manager-keys.sock\nExecStart=/usr/bin/env ssh-agent -D -a %t/jsy-ssh-manager-keys.sock\n\n[Install]\nWantedBy=default.target\n");
                 text.Append("systemctl --user daemon-reload\nsystemctl --user enable --now " + Keeper + " 2> /dev/null\n");
@@ -233,7 +233,7 @@ public static partial class LinuxSetup
         string without = SshConfigWriter.WithoutInclude(facts.Config);
         if (without != facts.Config) Replace(text, facts.Config, without);
         return text.Append(GitNoMore).Append(SignNoMore).Append(CultureInfo.InvariantCulture, $$"""
-            {{NoSocket}}{{NoKeeper}}rm -f "$dir/config" "$dir/known_hosts" {{OfEntries}}
+            {{NoSocket}}{{NoKeeper}}{{TakeUnits}}rm -f "$dir/config" "$dir/known_hosts" {{OfEntries}}
             systemctl --user daemon-reload 2> /dev/null || true
             if [ -d "$dir" ]; then rmdir "$dir" 2> /dev/null || true; fi
             echo end
@@ -249,6 +249,9 @@ public static partial class LinuxSetup
         + "if [ -f \"$HOME/.gitconfig\" ] && [ ! -s \"$HOME/.gitconfig\" ] && [ ! -L \"$HOME/.gitconfig\" ]; then rm \"$HOME/.gitconfig\"; fi\nrm -f \"$dir/git\"\n";
     private const string NoSocket = "systemctl --user disable --now " + Socket + " 2> /dev/null || true\nrm -f \"$units/" + Socket + "\" \"$units/" + Service + "\"\n";
     private const string NoKeeper = "systemctl --user disable --now " + Keeper + " 2> /dev/null || true\nrm -f \"$units/" + Keeper + "\"\n";
+    // Not every Linux has the folder for systemd. Which parts of the way there are ours is written down, and only those go again, when nothing else lies in them.
+    private const string MakeUnits = "for one in .config .config/systemd .config/systemd/user; do\n    if [ ! -d \"$HOME/$one\" ]; then mkdir \"$HOME/$one\"; echo \"$one\" >> \"$dir/made\"; fi\ndone\n";
+    private const string TakeUnits = "if [ -f \"$dir/made\" ]; then\n    for one in .config/systemd/user .config/systemd .config; do\n        if grep -qxF \"$one\" \"$dir/made\"; then rmdir \"$HOME/$one\"/*.wants \"$HOME/$one\" 2> /dev/null || true; fi\n    done\n    rm -f \"$dir/made\"\nfi\n";
     private const string SignNoMore = "rm -f \"$dir/sign\" \"$dir/allowed_signers\"\n";
 
     private readonly record struct Account(string Condition, string Id, ServerEntry Site, PublicKey Key, bool? Signs);
