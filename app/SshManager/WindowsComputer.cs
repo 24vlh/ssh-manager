@@ -12,6 +12,9 @@ public sealed partial class WindowsComputer : IComputer, IDisposable
 {
     /// <summary>With this word Windows starts the program at the sign-in.</summary>
     public const string AtSignIn = "-signin";
+    /// <summary>With this word ssh-link starts it, because a program needs a key.</summary>
+    public const string WhenNeeded = "-needed";
+    public string? Program => Environment.ProcessPath;
     private const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run", Lxss = @"Software\Microsoft\Windows\CurrentVersion\Lxss", Us = "SSH Manager";
     private static readonly string Person = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), System32 = Environment.SystemDirectory;
 

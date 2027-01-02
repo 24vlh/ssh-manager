@@ -44,6 +44,33 @@ public sealed class PcJobTests : DeskTest
         Assert.Empty(desk.Now.WorksIn);
     }
 
+    /// <summary>While the app is closed, ssh-link starts it. So Git goes to ssh through that one, in every folder, and a switch brings back what was before.</summary>
+    [Fact]
+    public async Task What_starts_the_app_is_told_which_program_it_is_and_goes_with_the_switch()
+    {
+        string start = Path.Combine(Ours, "start");
+        var desk = await Opened("Home");
+        Assert.True(desk.Now.Pc.StartsWhenNeeded);
+        await desk.Change(desk.Now.Pc with { Windows = true, Git = true, SignsWith = "Home" });
+        Assert.Equal(Pc.Program + "\n", await File.ReadAllTextAsync(start));
+        Assert.Equal($"\"{Path.Combine(Ours, "ssh-link.exe")}\" ssh", Git("core.sshCommand"));
+        await desk.Change(desk.Now.Pc with { StartsWhenNeeded = false });
+        Assert.False(File.Exists(start));
+        Assert.Equal($"\"{Pc.Ssh}\"", Git("core.sshCommand"));
+        await desk.DisposeAsync();
+        desk = Start();
+        await desk.Settled;
+        Assert.False(desk.Now.Pc.StartsWhenNeeded);
+        // The program moved while it was closed. The next start says where it is now.
+        Assert.True(await desk.Open(Typed()));
+        await desk.Change(desk.Now.Pc with { StartsWhenNeeded = true });
+        await desk.DisposeAsync();
+        Pc.Program = "/mnt/stick/SSH Manager";
+        desk = Start();
+        await desk.Settled;
+        Assert.Equal("/mnt/stick/SSH Manager\n", await File.ReadAllTextAsync(start));
+    }
+
     [Fact]
     public async Task A_folder_that_was_moved_is_told_to_Windows_at_the_next_start()
     {
@@ -442,6 +469,8 @@ public sealed class PcJobTests : DeskTest
         using (var visit = desk.Visit($"ssh://git@127.0.0.1:{site.Port}/shop.git")) await visit.Trust(((FirstTime)await visit.Go(default)).Key, default);
         await desk.Settled;
         Assert.False(File.Exists(OwnConfig));
+        // Linux needs the right to run it, and Windows knows none.
+        File.SetUnixFileMode(Path.Combine(Ours, "ssh-link.exe"), UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.UserWrite);
         var cloned = Pc.Run(Pc.Git!, Path.Combine(Folder, "w"), "clone", "-q", "git@127.0.0.1:shop.git");
         Assert.True(cloned.Code == 0, cloned.Said);
         // The usual ssh knows nothing of the site.

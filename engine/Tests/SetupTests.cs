@@ -131,6 +131,7 @@ public class SetupTests : Samples
         IO.WriteAllText(file, IO.ReadAllText(file).Replace("format = ssh", "format = x509"));
         setup.TurnOff();
         Assert.Equal("x509", setup.Get("gpg.format"));
+        Assert.Equal("\"C:/b/ssh-link.exe\" ssh -F \"C:/c/git.ssh\"", GitSetup.Wanted("C:/a/ssh.exe", "C:\\b\\ssh-link.exe", "", null, false, "C:\\c\\git.ssh", starts: true)["core.sshCommand"]);
         Assert.Equal(Reason.NameNotAllowed, Fails(() => GitSetup.Wanted("C:/a\"; evil", "", "", null, false)));
     }
 

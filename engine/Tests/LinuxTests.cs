@@ -634,6 +634,7 @@ public sealed class LinuxTests : Samples
     [Theory]
     [InlineData("\"C:\\a b\\ssh-link.exe\" -Y sign -f \"C:\\x y\\\" -n git", "-Y sign -f \"C:\\x y\\\" -n git")]
     [InlineData("C:\\a\\ssh-link.exe   linux \"My Linux\"", "linux \"My Linux\"")]
+    [InlineData("\"C:/a b/ssh-link.exe\" ssh -F \"C:/x y/git.ssh\" git@github.com \"git-upload-pack 'a/b.git'\"", "ssh -F \"C:/x y/git.ssh\" git@github.com \"git-upload-pack 'a/b.git'\"")]
     [InlineData("ssh-link.exe", "")]
     public void Git_gets_its_words_through_exactly_as_it_gave_them(string line, string expected) => Assert.Equal(expected, SshManager.Link.CommandLine.AfterProgram(line));
 }

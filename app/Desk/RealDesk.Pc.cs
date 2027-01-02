@@ -18,7 +18,7 @@ public sealed partial class RealDesk
     // What was written the last time, so that a new name of a key doesn't start Git ten times.
     private string gitDone = "";
 
-    private SshSetup Setup => new(pc.SshFolder, door?.Address ?? "//./pipe/jsy-ssh-manager-off") { Link = pc.Link };
+    private SshSetup Setup => new(pc.SshFolder, door?.Address ?? "//./pipe/jsy-ssh-manager-off") { Link = pc.Link, Starts = State.StartsWhenNeeded ? pc.Program : null };
 
     /// <summary>
     /// What Git had before. It lies beside the files for ssh and not beside the app: Git reads the settings for single folders from there, and an app on a stick would take them away. Then
@@ -50,7 +50,7 @@ public sealed partial class RealDesk
             var lacking = before.LinuxNeeds.RemoveRange(before.LinuxNeeds.Keys.Where(name => LinuxName.Parts(name).Login.Length > 0 && !pc.Linux.Any(one => one.IsOn && one.Name == name)));
             bool isOther = pc.StartsWithWindows != before.StartsWithWindows;
             if (isOther) this.pc.StartWithWindows(pc.StartsWithWindows);
-            try { Keep(state => OfVault(id, here => here with { SignsWith = signs })(state) with { Windows = pc.Windows, Git = pc.Git, LockAfter = pc.LockAfter, LocksWithWindows = pc.LocksWithWindows, StartsWithWindows = pc.StartsWithWindows, Linux = [.. linux], LinuxNeeds = lacking }); }
+            try { Keep(state => OfVault(id, here => here with { SignsWith = signs })(state) with { Windows = pc.Windows, Git = pc.Git, LockAfter = pc.LockAfter, LocksWithWindows = pc.LocksWithWindows, StartsWithWindows = pc.StartsWithWindows, StartsWhenNeeded = pc.StartsWhenNeeded, Linux = [.. linux], LinuxNeeds = lacking }); }
             catch (Problem)
             {
                 if (isOther) this.pc.StartWithWindows(before.StartsWithWindows);
@@ -204,9 +204,9 @@ public sealed partial class RealDesk
     {
         if (pc.Git is not { } program || pc.Ssh is not { } ssh) return;
         var git = new GitSetup(program, Memory);
-        var wanted = GitSetup.Wanted(ssh, setup.LinkCopy, setup.AllowedSigners, all.Signs, always: true, state.Windows ? null : setup.ForGit);
+        var wanted = GitSetup.Wanted(ssh, setup.LinkCopy, setup.AllowedSigners, all.Signs, always: true, state.Windows ? null : setup.ForGit, starts: setup.Starts is not null);
         GitFolder[] places = [.. all.Folders.Select(folder => new GitFolder(folder.Folder, folder.Site, GitSetup.ForFolder(all.Entries.First(entry => entry.Id == folder.Site).Current.Server!, KeyOf(all.Entries, folder.Site)!, ssh, setup.ForFolder(folder.Site),
-            (folder.Signs ?? (all.Signs is null ? null : true)) is { } always ? new(always, setup.LinkCopy, setup.AllowedSigners) : null)))];
+            (folder.Signs ?? (all.Signs is null ? null : true)) is { } always ? new(always, setup.LinkCopy, setup.AllowedSigners) : null, setup.Starts is null ? null : setup.LinkCopy)))];
         string next = string.Join('\n', wanted.Select(one => one.Key + "=" + one.Value).Concat(places.Select(place => place.Folder + "=" + place.Settings)));
         if (next == gitDone) return;
         git.TurnOn(wanted, places);

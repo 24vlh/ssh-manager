@@ -20,10 +20,13 @@ public sealed class SshSetup(string ssh, string agent)
     /// <summary>The ssh-link that came with the app. A copy lies beside the files for ssh, because the app can move and the settings of Git and Linux can't follow it.</summary>
     public string? Link { get; init; }
 
+    /// <summary>The program that ssh-link starts when a key is needed and nobody listens. Null when it is to start nothing.</summary>
+    public string? Starts { get; init; }
+
     /// <summary>Where the copy lies.</summary>
     public string LinkCopy => Path.Combine(Folder, LinkName);
 
-    private const string LinkName = "ssh-link.exe", Old = ".old", GitName = "git.ssh", Signers = "allowed_signers";
+    private const string LinkName = "ssh-link.exe", Old = ".old", GitName = "git.ssh", Signers = "allowed_signers", Start = "start";
 
     /// <summary>The configuration for a Git that uses the app while the ssh in a terminal doesn't.</summary>
     public string ForGit => Path.Combine(Folder, GitName);
@@ -62,8 +65,12 @@ public sealed class SshSetup(string ssh, string agent)
             BringLink();
             var files = SshConfigWriter.Build(entries, agent, "~/.ssh/" + SshConfigWriter.Folder, forFolders, OfComputer, hidden: hidden);
             // The configuration comes last, so that it never names a file that isn't there yet.
-            foreach (var (name, text) in files.OrderBy(file => file.Key == "config")) Replace(Path.Combine(Folder, name), Bytes.GetString(Encoding.UTF8.GetBytes(text)));
+            foreach (var (name, text) in files.Where(file => file.Key != "agent").OrderBy(file => file.Key == "config")) Replace(Path.Combine(Folder, name), Bytes.GetString(Encoding.UTF8.GetBytes(text)));
             Replace(ForGit, Bytes.GetString(Encoding.UTF8.GetBytes(SshConfigWriter.ForGit(OfComputer))));
+            if (Starts is null) File.Delete(Path.Combine(Folder, Start));
+            else Replace(Path.Combine(Folder, Start), Bytes.GetString(Encoding.UTF8.GetBytes(Starts + "\n")));
+            // The last one. ssh-link waits for this address, and then ssh reads the rest.
+            if (files.TryGetValue("agent", out string? address)) Replace(Path.Combine(Folder, "agent"), Bytes.GetString(Encoding.UTF8.GetBytes(address)));
             foreach (string path in Directory.EnumerateFiles(Folder).Where(path => !files.ContainsKey(Path.GetFileName(path)) && BelongsToEntry(Path.GetFileName(path)))) File.Delete(path);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new Problem(Reason.CannotWrite, SshConfigWriter.Folder, error); }
@@ -116,7 +123,7 @@ public sealed class SshSetup(string ssh, string agent)
         try
         {
             if (!Directory.Exists(Folder)) return;
-            foreach (string path in Directory.EnumerateFiles(Folder).Where(path => Path.GetFileName(path) is "agent" or "config" or "known_hosts" or Signers or GitName or LinkName or LinkName + Old || BelongsToEntry(Path.GetFileName(path)))) File.Delete(path);
+            foreach (string path in Directory.EnumerateFiles(Folder).Where(path => Path.GetFileName(path) is "agent" or "config" or "known_hosts" or Signers or Start or GitName or LinkName or LinkName + Old || BelongsToEntry(Path.GetFileName(path)))) File.Delete(path);
             if (!Directory.EnumerateFileSystemEntries(Folder).Any()) Directory.Delete(Folder);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new Problem(Reason.CannotWrite, "config", error); }

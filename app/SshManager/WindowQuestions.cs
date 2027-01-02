@@ -13,9 +13,14 @@ public sealed class WindowQuestions : IQuestions
     /// <summary>Questions that lead into the window go to this one.</summary>
     public void Serve(MainWindow window) => this.window = window;
 
+    /// <summary>The program started only because somebody needs a key. The first question says so.</summary>
+    public bool WasClosed { get; set; }
+
     public async Task Locked(Asker asker, string where, string key, CancellationToken stop)
     {
-        if (window is { } open) await Questions.Locked(open.Desk, asker, where, key).Ask(stop).ConfigureAwait(false);
+        bool first = WasClosed;
+        WasClosed = false;
+        if (window is { } open) await Questions.Locked(open.Desk, asker, where, key, first).Ask(stop).ConfigureAwait(false);
     }
 
     public async Task LockedKey(Asker asker, string where, string key, string id, CancellationToken stop)

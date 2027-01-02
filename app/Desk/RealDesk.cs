@@ -240,7 +240,7 @@ public sealed partial class RealDesk : IDesk, IAgentOwner, IAsyncDisposable
             var made = new LinuxNow(name, state.Linux.Contains(name)) { Way = state.WayOf(name), Minutes = state.LinuxMinutes.GetValueOrDefault(name), Files = state.LinuxFiles.GetValueOrDefault(name)?.Count ?? 0 };
             return state.LinuxNeeds.GetValueOrDefault(name) is not LinuxNeeds.Nothing and var needs ? made with { WhyNot = Sentences.Of(needs, made.Shown), Needs = needs } : made;
         });
-        var shown = new PcNow(state.Windows, state.Git, NameOf(entries, Here.SignsWith), [.. linux], state.LockAfter, state.StartsWithWindows) { HasGit = pc.Git is not null, LocksWithWindows = state.LocksWithWindows };
+        var shown = new PcNow(state.Windows, state.Git, NameOf(entries, Here.SignsWith), [.. linux], state.LockAfter, state.StartsWithWindows) { HasGit = pc.Git is not null, LocksWithWindows = state.LocksWithWindows, StartsWhenNeeded = state.StartsWhenNeeded };
         string trouble = Said(settingsTrouble ?? linuxTrouble);
         var made = state.Vault.Length == 0 ? Desk.Empty with { Pc = shown }
             : open is not null ? new Desk(MakeVault(open), true, shown, MakePlaces(entries), MakeKeys(open, entries), Here.Left) { Silenced = silenced?.Who.Words ?? "", Tunnels = MakeTunnels() }

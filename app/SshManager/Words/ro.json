@@ -1564,5 +1564,8 @@
  "By itself": "Singură",
  "While the vault is open": "Cât timp seiful este deschis",
  "Only at this server. At the others this key works as before.": "Doar la acest server. La celelalte, cheia merge ca înainte.",
- "How the key opens here": "Cum se deschide cheia aici"
+ "How the key opens here": "Cum se deschide cheia aici",
+ "SSH Manager was closed and has started for this. With the password of your vault, {0} goes on by itself, with the key {1}.": "SSH Manager era închis și a pornit pentru asta. Cu parola seifului tău, {0} merge singur mai departe, cu cheia {1}.",
+ "Start when a key is needed": "Să pornească atunci când este nevoie de o cheie",
+ "When Git or a Linux asks while SSH Manager is closed": "Când Git sau un Linux cere una, iar SSH Manager este închis"
 }

@@ -34,7 +34,7 @@ These promises hold for keys in the vault. A key file on a drive or in a Linux b
 | Part | Its work |
 | --- | --- |
 | `engine/Core` | Vault, keys, key files, agent, logins, backups, and what is written for `ssh`, Git and Linux. It knows no window |
-| `engine/Link` | `ssh-link.exe`. It carries bytes between a Linux and the agent, and lets Git sign through it. It holds no secret. It uses the .NET Framework of Windows, because it starts at every login from Linux and has to be there at once |
+| `engine/Link` | `ssh-link.exe`. It carries bytes between a Linux and the agent, and lets Git sign through it. It holds no secret. When the app is closed it starts it first, and Git in Windows reaches ssh through it for that reason. The file `start` beside it names the app and is missing when the person doesn't want this. It uses the .NET Framework of Windows, because it starts at every login from Linux and has to be there at once |
 | `engine/CommandLine` | `sshm.exe`. The vault on a command line, with the same guards for its memory. Whoever starts it types the password there |
 | `app/Desk` | Every job of the window. It owns the open vault and does one change after the other. Work in a Linux has a turn of its own, so nothing waits for one that doesn't answer. It draws nothing, so its tests do whole jobs with real programs |
 | `app/SshManager` | The window, made of parts of JSY Desktop, and what only Windows can tell |

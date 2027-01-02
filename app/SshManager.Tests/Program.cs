@@ -357,6 +357,10 @@ internal static class Program
         Add("RemoveKey", screen => { Show(screen, Invented.NoBackup); screen.Page(T("Keys")); _ = KeyPanels.Remove(Of(screen), KeyOf(screen, "Work")); });
 
         // Small windows
+        // No window of the app comes, only the question.
+        Add("AskClosed", screen => { Show(screen, Invented.Locked); ((UIElement)Of(screen).Content).Opacity = 0; Asks(screen, () => Questions.Locked(Of(screen).Desk, new(null, "Ubuntu"), "web-1", "Work", wasClosed: true).Ask()); });
+        Add("AskClosedSign", screen => { Show(screen, Invented.Locked); ((UIElement)Of(screen).Content).Opacity = 0; Asks(screen, () => Questions.Locked(Of(screen).Desk, Shop, "", "Work", wasClosed: true).Ask()); });
+        Add("SettingsStarts", screen => { screen.Press(T("Settings")); screen.Wait(300); Parts<System.Windows.Controls.CheckBox>(screen.Window).First(box => System.Windows.Automation.AutomationProperties.GetName(box) == T("Start when a key is needed")).BringIntoView(new Rect(0, 0, 10, 160)); screen.Wait(200); });
         Add("AskLocked", screen => { Show(screen, Invented.Locked); Asks(screen, () => Questions.Locked(Of(screen).Desk, Shop, "GitHub", "GitHub").Ask()); });
         Add("AskKeyLocked", screen => AsksForKey(screen, Terminal));
         Add("AskNoKey", screen => Asks(screen, () => Of(screen).AskAbout(Codeberg(screen), Shop)));

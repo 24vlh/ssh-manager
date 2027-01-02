@@ -73,6 +73,8 @@ internal sealed record PcState
     /// <summary>Minutes, or 0 for no time.</summary>
     public int LockAfter { get; init; } = PcNow.UsualTime;
     public bool StartsWithWindows { get; init; }
+    /// <summary>A program that needs a key starts the app when it is closed.</summary>
+    public bool StartsWhenNeeded { get; init; } = true;
     /// <summary>By the ID of the vault.</summary>
     public ImmutableDictionary<string, VaultHere> Vaults { get; init; } = ImmutableDictionary<string, VaultHere>.Empty;
 

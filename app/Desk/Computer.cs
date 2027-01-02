@@ -20,6 +20,9 @@ public interface IComputer
     /// <summary>The full path of ssh-link beside the app, or null.</summary>
     string? Link { get; }
 
+    /// <summary>The full path of the app itself, or null when nobody can start it.</summary>
+    string? Program { get; }
+
     /// <summary>Let the programs of this account reach the agent.</summary>
     /// <param name="bridge">The full path of the ssh-link that speaks for a Linux.</param>
     IDoor Open(Agent agent, string bridge);

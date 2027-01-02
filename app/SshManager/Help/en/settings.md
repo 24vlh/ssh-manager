@@ -16,3 +16,7 @@ With **Never** and without the first switch the vault stays open until you lock 
 ## Be ready when I sign in
 
 SSH Manager waits beside the clock and asks for the password when a program needs a key.
+
+## Start when a key is needed
+
+When SSH Manager is closed and Git or a connected Linux needs a key, it starts by itself. Its window stays away, and only the question for the password of the vault comes. Without an answer nobody gets a key. For this Git reaches ssh through a small helper of SSH Manager. An ssh that you type in a Windows terminal starts nothing. With the switch off nothing is started, and Git uses ssh directly.

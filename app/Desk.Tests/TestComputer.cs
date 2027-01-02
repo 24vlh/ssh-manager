@@ -25,7 +25,7 @@ internal sealed class TestComputer : IComputer
         Ssh = Tool("ssh", $"exec unshare -rm sh -c 'mount --bind \"$0\" /root && mount -t tmpfs none /etc/ssh && printf \"Port 9\\n\" > /etc/ssh/ssh_config && HOME=/root exec /usr/bin/ssh \"$@\"' '{Home}' \"$@\"");
         Git = Tool("git", $"export HOME='{Home}' GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0\nunset SSH_AUTH_SOCK XDG_CONFIG_HOME GIT_CONFIG_GLOBAL GIT_DIR GIT_SSH GIT_SSH_COMMAND\nexec /usr/bin/git \"$@\"");
         // In Windows ssh-link.exe does this: it asks the app to sign.
-        Link = Tool("ssh-link.exe", "SSH_AUTH_SOCK=\"$(cat \"$(dirname \"$0\")/agent\")\" exec /usr/bin/ssh-keygen \"$@\"");
+        Link = Tool("ssh-link.exe", "if [ \"$1\" = ssh ]; then shift; exec '" + Tools + "/ssh' \"$@\"; fi\nSSH_AUTH_SOCK=\"$(cat \"$(dirname \"$0\")/agent\")\" exec /usr/bin/ssh-keygen \"$@\"");
     }
 
     private string Tools => Path.Combine(folder, "tools");
@@ -56,6 +56,7 @@ internal sealed class TestComputer : IComputer
     public string? Ssh { get; set; }
     public string? Git { get; set; }
     public string? Link { get; set; }
+    public string? Program { get; set; } = "/opt/SSH Manager";
 
     /// <summary>Which program asks, as the pipe of Windows finds it out.</summary>
     public AgentClient Client { get; set; } = new("ssh · git · Terminal", "Windows", true);

@@ -16,3 +16,7 @@ Cu **Niciodată** și fără primul comutator seiful rămâne deschis până îl
 ## Să fie gata când mă conectez
 
 SSH Manager așteaptă lângă ceas și cere parola când un program are nevoie de o cheie.
+
+## Să pornească atunci când este nevoie de o cheie
+
+Când SSH Manager este închis, iar Git sau un Linux conectat are nevoie de o cheie, pornește singur. Fereastra lui nu apare, ci doar întrebarea despre parola seifului. Fără răspuns nimeni nu primește o cheie. Pentru asta Git ajunge la ssh printr-un mic ajutor al lui SSH Manager. Un ssh pe care îl scrii într-un terminal Windows nu pornește nimic. Cu comutatorul oprit nu se pornește nimic, iar Git folosește direct ssh.

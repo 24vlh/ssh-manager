@@ -17,7 +17,8 @@ internal static class Questions
 
     /// <summary>A program needs a key while the vault is locked.</summary>
     /// <param name="where">The server, or empty for a signature.</param>
-    public static Question Locked(IDesk desk, Asker asker, string where, string key) => new(Wants(asker, where), T("Your vault is locked. With its password {0} goes on by itself, with the key {1}.", asker.Then, key), T("Not now"), T("Open the vault"))
+    /// <param name="wasClosed">SSH Manager itself was closed until now.</param>
+    public static Question Locked(IDesk desk, Asker asker, string where, string key, bool wasClosed = false) => new(Wants(asker, where), wasClosed ? T("SSH Manager was closed and has started for this. With the password of your vault, {0} goes on by itself, with the key {1}.", asker.Then, key) : T("Your vault is locked. With its password {0} goes on by itself, with the key {1}.", asker.Then, key), T("Not now"), T("Open the vault"))
     {
         Glyph = "key", Safe = 0, Within = Patience, TimeWords = GetsNothing(asker), Part = Who(asker),
         Secret = () => new SecretField(T("_Password of the vault {0}", desk.Now.Vault!.Name)),

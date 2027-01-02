@@ -281,6 +281,8 @@ public sealed record LinuxNow(string Name, bool IsOn, string WhyNot = "", LinuxN
 /// <param name="LockAfter">So many minutes without the person lock the vault. With 0 no time does.</param>
 public sealed record PcNow(bool Windows, bool Git, string SignsWith, ImmutableArray<LinuxNow> Linux, int LockAfter, bool StartsWithWindows)
 {
+    /// <summary>A program that needs a key starts SSH Manager when it is closed, and only the question comes.</summary>
+    public bool StartsWhenNeeded { get; init; } = true;
     /// <summary>The vault locks when Windows locks, and when the PC goes to sleep.</summary>
     public bool LocksWithWindows { get; init; } = true;
     /// <summary>Git is installed on this PC.</summary>

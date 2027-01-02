@@ -52,10 +52,11 @@ public sealed class GitSetup(string git, string memory)
     /// <param name="ssh">The full path of the ssh to use.</param>
     /// <param name="signer">The full path of ssh-link, which signs through the app.</param>
     /// <param name="configuration">The file for ssh when the person's own configuration doesn't lead to the app, see <see cref="SshSetup.ForGit"/>.</param>
-    public static IReadOnlyDictionary<string, string> Wanted(string ssh, string signer, string allowed, PublicKey? key, bool always, string? configuration = null)
+    /// <param name="starts">ssh-link comes before ssh and starts the app when it is closed.</param>
+    public static IReadOnlyDictionary<string, string> Wanted(string ssh, string signer, string allowed, PublicKey? key, bool always, string? configuration = null, bool starts = false)
     {
         // Git gives this to a shell, so the path stands in quotes and with slashes.
-        var values = new Dictionary<string, string> { ["core.sshCommand"] = $"\"{Slashes(ssh)}\"" + (configuration is null ? "" : $" -F \"{Slashes(configuration)}\"") };
+        var values = new Dictionary<string, string> { ["core.sshCommand"] = Command(ssh, starts ? signer : null) + (configuration is null ? "" : $" -F \"{Slashes(configuration)}\"") };
         if (key is null) return values;
         values["gpg.format"] = "ssh";
         values["gpg.ssh.program"] = Slashes(signer);
@@ -72,7 +73,8 @@ public sealed class GitSetup(string git, string memory)
     /// <param name="ssh">The full path of the ssh to use.</param>
     /// <param name="configuration">The full path of the file that <see cref="SshConfigWriter.ForFolder"/> names.</param>
     /// <param name="signing">Null when the app signs nowhere for Git.</param>
-    public static string ForFolder(ServerEntry site, PublicKey key, string ssh, string configuration, FolderSigning? signing = null)
+    /// <param name="starter">ssh-link, when it is to start the app before ssh needs it. Otherwise null.</param>
+    public static string ForFolder(ServerEntry site, PublicKey key, string ssh, string configuration, FolderSigning? signing = null, string? starter = null)
     {
         ArgumentNullException.ThrowIfNull(site);
         ArgumentNullException.ThrowIfNull(key);
@@ -83,13 +85,15 @@ public sealed class GitSetup(string git, string memory)
         text.Append("[user]\n\tname = ").Append(Quoted(person.Name)).Append("\n\temail = ").Append(Quoted(person.Address)).Append('\n');
         // Also without signatures: whoever asks for a single one never gets it with the key of somebody else.
         if (signing is not null) text.Append("\tsigningKey = ").Append(Quoted(signing.File ?? "key::" + key.Line())).Append('\n');
-        text.Append("[core]\n\tsshCommand = ").Append(Quoted($"\"{Slashes(ssh)}\" -F \"{Slashes(configuration)}\"")).Append('\n');
+        text.Append("[core]\n\tsshCommand = ").Append(Quoted($"{Command(ssh, starter)} -F \"{Slashes(configuration)}\"")).Append('\n');
         if (signing is { Always: true }) text.Append("[gpg]\n\tformat = ssh\n[gpg \"ssh\"]\n\tprogram = ").Append(Quoted(Slashes(signing.Signer))).Append("\n\tallowedSignersFile = ").Append(Quoted(Slashes(signing.Allowed))).Append('\n');
         if (signing is not null) text.Append(signing.Always ? "[commit]\n\tgpgSign = true\n[tag]\n\tgpgSign = true\n" : "[commit]\n\tgpgSign = false\n[tag]\n\tgpgSign = false\n");
         // An address for the browser goes around ssh, with whatever account Windows remembers for it. The known sites have the same repositories under both.
         if (GitSites.Find(site.Address) is { } known) text.Append(System.Globalization.CultureInfo.InvariantCulture, $"[url \"git@{known.Address}:\"]\n\tinsteadOf = https://{known.Address}/\n");
         return text.ToString();
     }
+
+    private static string Command(string ssh, string? starter) => starter is null ? $"\"{Slashes(ssh)}\"" : $"\"{Slashes(starter)}\" ssh";
 
     /// <summary>A value or a condition in a file of Git.</summary>
     internal static string Quoted(string value) => $"\"{value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\"";

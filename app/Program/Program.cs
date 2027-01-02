@@ -26,7 +26,7 @@ internal static class Program
         if (drawing is not null) _ = NativeLibrary.TryLoad(drawing, typeof(Program).Assembly, DllImportSearchPath.UseDllDirectoryForDependencies | DllImportSearchPath.System32, out _);
         RealDesk? desk = null;
         WindowsComputer? pc = null;
-        var person = new WindowQuestions();
+        var person = new WindowQuestions { WasClosed = arguments.Contains(WindowsComputer.WhenNeeded) };
         try
         {
             return AppStart.Run(MainWindow.Options, arguments, app =>
