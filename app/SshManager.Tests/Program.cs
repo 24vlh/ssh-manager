@@ -1119,7 +1119,7 @@ internal static class Program
                 window.Until(() => Parts<PathField>(window.Window).Any(field => field.IsVisible), "There is no field for " + what + ".");
                 var field = Parts<PathField>(window.Window).First(field => field.IsVisible);
                 field.Editor.Focus();
-                Check(TestWindow.OpensDialog(() => window.Press(Key.F4)), "F4 opens nothing for " + what + ".");
+                Check(DialogOfWindows.Opens(() => window.Press(Key.F4)), "F4 opens nothing for " + what + ".");
                 Check(System.Windows.Automation.AutomationProperties.GetAcceleratorKey(field.Browse) == "F4", "The button doesn't say F4 for " + what + ".");
             }
             main.Open(KeyPanels.GetFiles(main, key));

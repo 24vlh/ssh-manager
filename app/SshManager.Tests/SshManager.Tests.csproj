@@ -12,6 +12,8 @@
   <ItemGroup>
     <!-- Wine has no client for UI Automation. Only a build with -p:InWine=true asks the window itself. -->
     <Compile Remove="InWine.cs" Condition="'$(InWine)' != 'true'" />
+    <!-- Vaults that the program of version 4 wrote. -->
+    <EmbeddedResource Include="../../engine/Tests/Version4/*" LogicalName="%(Filename)%(Extension)" />
     <ProjectReference Include="../SshManager/SshManager.csproj" />
     <ProjectReference Include="../../engine/Core/SshManager.Core.csproj" />
     <PackageReference Include="JSY.Desktop.Testing" Version="[$(JsyDesktop)]" />

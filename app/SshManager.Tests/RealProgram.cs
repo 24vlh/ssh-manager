@@ -133,6 +133,22 @@ internal sealed class RealProgram : IDisposable
         Thread.Sleep(200);
     }
 
+    /// <summary>Press with the real pointer, where a person would.</summary>
+    public void Click(string name)
+    {
+        ToFront();
+        var at = Wait(one => one.Name == name, $"place “{name}”").Current.BoundingRectangle;
+        SetCursorPos((int)(at.X + at.Width / 2), (int)(at.Y + at.Height / 2));
+        Thread.Sleep(200);
+        mouse_event(2, 0, 0, 0, 0);
+        mouse_event(4, 0, 0, 0, 0);
+        say("clicked: " + name);
+        Thread.Sleep(400);
+    }
+
+    /// <summary>Where the window of the program lies.</summary>
+    public static Rect Place => Safe(() => MainOne()!.Current.BoundingRectangle, Rect.Empty);
+
     /// <summary>Press a button of a question. The page behind it can have one with the same name.</summary>
     public void PressInQuestion(string name)
     {
@@ -294,6 +310,8 @@ internal sealed class RealProgram : IDisposable
 
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint window);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern void mouse_event(int how, int x, int y, int data, nint more);
     [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, int how, nint more);
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int which);
     [DllImport("user32.dll")] private static extern nint GetDC(nint window);

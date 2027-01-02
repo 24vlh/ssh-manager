@@ -16,7 +16,7 @@ namespace SshManager.Window.Tests;
 /// </summary>
 /// <param name="folder">Has "SSH Manager" with the program and "git" with a Git, and gets the results.</param>
 /// <param name="servers">The folder of the servers: "listed" and "authorized_keys" name who may come in, "words" has the accounts with their passwords.</param>
-internal sealed class RealJobs(string folder, string servers)
+internal sealed partial class RealJobs(string folder, string servers)
 {
     private const string Words = "copper lantern orbit", Next = "silver meadow train", Search = "Search, or paste an ssh line", Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const int Usual = 2222, Twin = 2223, KeysOnly = 2224;
@@ -43,7 +43,7 @@ internal sealed class RealJobs(string folder, string servers)
         (string Name, Action Job)[] all =
         [
             ("first", First), ("found", Found), ("servers", Servers), ("otherkey", OtherKey), ("through", Through), ("otherpc", OtherPc), ("paper", Paper), ("files", Files), ("folders", Folders), ("settings", Settings), ("moved", Moved), ("speed", Speed), ("loose", Loose), ("agent", AgentOfWindows), ("language", Language), ("closed", Closed), ("raised", Raised),
-            ("linux", Linux), ("linuxagain", LinuxAgain), ("linuxkeys", LinuxKeys), ("nosystemd", WithoutSystemd), ("idle", Idle), ("windows", WindowsLocks)
+            ("linux", Linux), ("linuxagain", LinuxAgain), ("linuxkeys", LinuxKeys), ("nosystemd", WithoutSystemd), ("opens", Opens), ("tunnel", TunnelInLinux), ("home", Home), ("old", OldVersion), ("starter", StarterWaits), ("away", VaultAway), ("idle", Idle), ("windows", WindowsLocks)
         ];
         int failed = 0;
         foreach (var (name, what) in all.Where(one => names.Contains(one.Name)))
@@ -223,6 +223,37 @@ internal sealed class RealJobs(string folder, string servers)
         app.Reads(Search);
     }
 
+    /// <summary>The app is closed, and somebody needs a key. It starts by itself, asks for the password, and whoever asked goes on.</summary>
+    private void StartsItself(Func<Process> needs, string who)
+    {
+        var asks = needs();
+        RealProgram.Until(() => RealProgram.Running.Length > 0, $"{who} needs a key, and the app doesn't start.", TimeSpan.FromSeconds(40));
+        app.Reads("Your vault is locked");
+        app.Picture("starts-itself");
+        app.Type("Password of the vault My keys", Words);
+        app.PressInQuestion("Open the vault");
+        Must(End(asks, who).Code == 0, $"{who} starts the app, waits for the password and goes on by itself");
+        Must(RealProgram.Running.Length == 1, "one app is there afterwards");
+    }
+
+    /// <summary>Switch off that a needed key starts the app, and end it.</summary>
+    private void StartsNoMore()
+    {
+        app.Start();
+        app.Press("Settings");
+        app.Tick("Start when a key is needed", false);
+        Thread.Sleep(1500);
+        app.Escape();
+        RealProgram.Kill();
+    }
+
+    /// <summary>A switch shows the lines first when it can write them.</summary>
+    private void Allow(string where)
+    {
+        app.Reads($"Use your keys in {where}?", $"{where} can't be connected yet");
+        if (RealProgram.Says($"Use your keys in {where}?")) app.Press("Write these lines");
+    }
+
     private static string Clip()
     {
         for (int i = 0; ; i++)
@@ -323,7 +354,9 @@ internal sealed class RealJobs(string folder, string servers)
 
         // The program ends hard, and another start gives the pipe another name.
         RealProgram.Kill();
-        Must(Runs(Git, shop, "fetch").Code != 0, "without the app Git gets no key");
+        StartsItself(() => Begin(Git, shop, "fetch"), "git fetch");
+        StartsNoMore();
+        Must(Runs(Git, shop, "fetch").Code != 0 && RealProgram.Running.Length == 0, "switched off, Git gets no key and starts nothing");
         app.Start();
         app.Reads("Forgot the password?");
         fetch = Begin(Git, shop, "fetch");
@@ -757,6 +790,14 @@ internal sealed class RealJobs(string folder, string servers)
         Must(File.ReadAllBytes(config).SequenceEqual(ssh), "the configuration of ssh is as it was, byte for byte");
         Must(File.ReadAllBytes(GitFile).SequenceEqual(git), "the settings of Git are as they were, byte for byte");
         Must(Starts() is null, "it no longer starts with Windows");
+        // Back on only after a look at the lines.
+        app.Tick("Windows", true);
+        app.Reads("Use your keys in Windows?");
+        app.Picture("lines");
+        Must(File.ReadAllBytes(config).SequenceEqual(ssh), "the lines are shown, and nothing is written yet");
+        app.Press("Cancel");
+        Thread.Sleep(1500);
+        Must(File.ReadAllBytes(config).SequenceEqual(ssh) && !RealProgram.IsTicked("Windows"), "without a yes nothing is written, and the switch is off again");
         app.Choose("After a time without me", "5 minutes");
         app.Escape();
         RealProgram.Kill();
@@ -1018,15 +1059,17 @@ internal sealed class RealJobs(string folder, string servers)
 
     // ---- In a Linux. It runs only where these two are: "Ubuntu" with systemd and Git, "CentOS" without systemd and Git.
 
-    private (int Code, string Said) In(string linux, string script)
+    private static Process InLinux(string linux, string script)
     {
         var start = new ProcessStartInfo("wsl.exe", ["-d", linux, "--exec", "bash", "-c", script]) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
         start.Environment["WSL_UTF8"] = "1";
         var run = Process.Start(start)!;
         run.StandardInput.Close();
-        // wsl.exe puts its own warnings into the error stream.
-        return End(run, $"{linux}: {script}", onlyAnswer: true);
+        return run;
     }
+
+    /// <remarks>wsl.exe puts its own warnings into the error stream.</remarks>
+    private (int Code, string Said) In(string linux, string script) => End(InLinux(linux, script), $"{linux}: {script}", onlyAnswer: true);
 
     /// <summary>The address of this PC as a Linux on it sees it.</summary>
     private static string AddressForLinux => NetworkInterface.GetAllNetworkInterfaces().Where(one => one.Name.Contains("WSL", StringComparison.Ordinal)).SelectMany(one => one.GetIPProperties().UnicastAddresses).First(one => one.Address.AddressFamily == AddressFamily.InterNetwork).Address.ToString();
@@ -1099,7 +1142,9 @@ internal sealed class RealJobs(string folder, string servers)
         Must(End(locked, "ssh in Ubuntu, vault locked").Code != 0, "with the vault locked Ubuntu gets no key");
         // The app ends, and the next start has another pipe.
         RealProgram.Kill();
-        Must(In("Ubuntu", go).Code != 0, "without the app Ubuntu gets no key");
+        StartsItself(() => InLinux("Ubuntu", go), "ssh in Ubuntu");
+        StartsNoMore();
+        Must(In("Ubuntu", go).Code != 0 && RealProgram.Running.Length == 0, "switched off, Ubuntu gets no key and starts nothing");
         app.Start();
         Unlock();
         Must(In("Ubuntu", go).Code == 0, "after another start of the app ssh in Ubuntu works again");
@@ -1140,6 +1185,7 @@ internal sealed class RealJobs(string folder, string servers)
         app.Press("This is my server");
         HasTerminal("the terminal of Windows is open");
         RealProgram.Until(() => In("Ubuntu", go).Code == 0, "ssh in Ubuntu doesn't reach the server.", TimeSpan.FromSeconds(60));
+        StartsNoMore();
         foreach (int wait in new[] { 0, 0, 0, 3000, 0, 0 })
         {
             RealProgram.Kill();
@@ -1353,6 +1399,7 @@ internal sealed class RealJobs(string folder, string servers)
         HasTerminal("the terminal of Windows is open");
         app.Press("Settings");
         app.Tick("CentOS", true);
+        Allow("CentOS");
         app.Reads("CentOS can't be connected yet");
         app.Reads("runs without systemd");
         app.Picture("without-systemd");
@@ -1364,6 +1411,7 @@ internal sealed class RealJobs(string folder, string servers)
         app.Press("Look again");
         app.Reads("ssh and Git in this Linux");
         app.Tick("CentOS", true);
+        Allow("CentOS");
         RealProgram.Until(() => In("CentOS", "head -1 ~/.ssh/config").Said.StartsWith("Include", StringComparison.Ordinal), "ssh in CentOS doesn't read the servers of the app.", TimeSpan.FromSeconds(60));
         Must(In("CentOS", $"ssh -o BatchMode=yes {login}@{at} -p {KeysOnly} echo HERE").Code == 0, "ssh in CentOS goes to the server, also without a Git there");
         app.Picture("connected");
