@@ -38,6 +38,8 @@ public sealed class TunnelTests : Samples
                     $line >> "$at/$unit.log" 2>&1 < /dev/null & echo $! > "$at/$unit.pid"
                     wait $!; sleep 1
                 done ) > /dev/null 2>&1 < /dev/null &
+                # systemd answers when the process is there. An answer before that looks like one that ended.
+                until [ -s "$at/$unit.pid" ]; do sleep 0.02; done
             }
             case "$*" in
                 *" show jsy-tunnel"*)
