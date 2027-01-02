@@ -120,6 +120,8 @@ internal static class Program
     /// <summary>The steps of a person in a window that stands already.</summary>
     internal static Screen StepsOf(System.Windows.Window window) => (Screen)Activator.CreateInstance(typeof(Screen), BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null, [window], null)!;
 
+    private static bool Reads(TestWindow window, string words) => Parts<System.Windows.Controls.TextBlock>(window.Window).Any(text => text.IsVisible && text.Text.Contains(words, StringComparison.Ordinal));
+
     private static MainWindow Of(Screen screen) => (MainWindow)screen.Window;
     private static void Show(Screen screen, Desk desk) => Reached.Behind(Of(screen).Desk).Show(desk);
 
@@ -555,6 +557,40 @@ internal static class Program
             Check(Parts<Notice>(window.Window).Any(notice => notice.IsVisible && notice.Title == "Your vault is on this PC now"), "Nobody said that the vault lies here now.");
             Equal(@"D:\Vaults\Mira's keys.sshvault", main.Desk.Now.Vault!.Path, "The vault still lies on the stick, or it lost its name");
             Equal(@"E:\Backups", main.Desk.Now.Vault.Backup?.Folder, "The stick is not the backup");
+        }),
+        ("The page for a new PC comes with the open vault and closes nothing later", () =>
+        {
+            using var window = new TestWindow(make(Invented.NotHere, default));
+            var main = (MainWindow)window.Window;
+            var end = new TaskCompletionSource();
+            Reached.Behind(main.Desk).StillLooks = end;
+            Write(window, Invented.Password);
+            window.Invoke("Open the vault");
+            window.Until(() => main.Desk.Now.IsOpen, "The vault did not open.");
+            window.Until(() => Reads(window, "Use your keys on this PC"), "The page waits until the desk has looked at everything.");
+            main.ShowSettings();
+            window.Until(() => Panel(window)?.Title == "Settings", "The settings did not open.");
+            end.SetResult();
+            window.Wait(TimeSpan.FromMilliseconds(300));
+            Check(Panel(window)?.Title == "Settings", "The panel was closed when the desk had looked at everything.");
+        }),
+        ("Only look into the vault counts at the next opening too", () =>
+        {
+            using var window = new TestWindow(make(Invented.NotHere, default));
+            var main = (MainWindow)window.Window;
+            Write(window, Invented.Password);
+            window.Invoke("Open the vault");
+            window.Until(() => Reads(window, "Use your keys on this PC"), "Nobody asked where the keys should work.");
+            window.Invoke("Only look into the vault");
+            window.Until(() => main.Front is null, "The first page did not open.");
+            Check(Reads(window, "Your keys don't work on this PC yet"), "Nothing shows the way back.");
+            main.Desk.Lock();
+            window.Until(() => main.Front is not null, "The vault was not locked.");
+            Write(window, Invented.Password);
+            window.Invoke("Open the vault");
+            window.Until(() => main.Desk.Now.IsOpen, "The vault did not open again.");
+            window.Wait(TimeSpan.FromMilliseconds(300));
+            Check(main.Front is null, "The same page came again.");
         }),
         ("Stopping on the way keeps nothing", () =>
         {

@@ -142,6 +142,9 @@ public sealed class MainWindow : AppShell
         };
     }
 
+    /// <summary>The person types the password on the first page. Once the vault is open, it may have to ask where its keys should work.</summary>
+    internal bool AsksForPc { get; set; }
+
     /// <summary>A step of the start that the person walked to. Null goes back to what the vault says.</summary>
     internal void Walk(UIElement? page)
     {
@@ -187,6 +190,11 @@ public sealed class MainWindow : AppShell
         var now = Desk.Now;
         // A panel can show a passphrase or the names of the keys. Once the vault is locked, nobody reads them here.
         string path = now.IsOpen ? now.Vault!.Path : "";
+        if (now.IsOpen && AsksForPc)
+        {
+            AsksForPc = false;
+            if (walked is null && StartPages.IsNewHere(now)) walked = StartPages.NewPc(this);
+        }
         if (opened.Length > 0 && opened != path)
         {
             ClosePanels();

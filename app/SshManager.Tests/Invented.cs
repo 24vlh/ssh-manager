@@ -80,6 +80,8 @@ internal sealed partial class Invented : IDesk
     public static Desk Fresh => Usual with { Keys = [], Places = [], Pc = Pc with { SignsWith = "", Linux = [new("Ubuntu", false), Pc.Linux[1]] }, Vault = Usual.Vault! with { Code = null, KeptPassphrases = [], Backup = null, PasswordSince = DateTime.Today, Others = [] } };
     public static Desk OtherPc => Usual with { IsOpen = false, Vault = Usual.Vault! with { Path = $@"E:\Backups\Mira's keys {At(0, 7, 30):yyyy-MM-dd HH-mm-ss}.sshvault", IsBackup = true, Backup = null }, Pc = new(false, false, "", [new("Ubuntu", false)], PcNow.UsualTime, false), Keys = Usual.Keys.RemoveAt(3) };
     /// <summary>Nobody has made a vault yet. This PC and its Linux systems are there.</summary>
+    /// <summary>The vault lies where it should, and nothing on this PC uses it. Key files in a Linux may be all that the person wants.</summary>
+    public static Desk NotHere => Locked with { Pc = Pc with { Windows = false, Git = false, SignsWith = "", Linux = [new("Ubuntu", true) { Way = LinuxWay.EachTime }] } };
     public static Desk NoVault => Desk.Empty with { Pc = Pc with { Windows = false, Git = false, SignsWith = "", Linux = [new("Ubuntu", false), Pc.Linux[1]] } };
     public static Desk Of(VaultFile file) => Usual with { IsOpen = file == VaultFile.GoneWhileOpen, Vault = Usual.Vault! with { File = file } };
     public static Desk NoBackup => Hint with { Keys = Hint.Keys.SetItem(1, Hint.Keys[1] with { IsInBackup = false }), Vault = Usual.Vault! with { Backup = new(@"E:\Backups", At(-4, 7, 30), true, Sentences.Of(new Problem(Reason.CannotWrite, @"E:\Backups")).Message) } };
@@ -178,6 +180,8 @@ internal sealed partial class Invented : IDesk
 
     /// <summary>How the next trial of a signature ends. Null when Git signs.</summary>
     public string? Unsigned { get; set; }
+    /// <summary>The vault is open already, and the desk still looks at the rest of this PC until this is over.</summary>
+    public TaskCompletionSource? StillLooks { get; set; }
     public List<string> Tried { get; } = [];
 
     public async Task<SignedNow> TrySigning(string folder, CancellationToken stop)
@@ -327,6 +331,7 @@ internal sealed partial class Invented : IDesk
         await Work();
         if (Text(password) != Password) return false;
         Set(Now with { IsOpen = true });
+        if (StillLooks is { } until) await until.Task;
         return true;
     }
 

@@ -102,13 +102,22 @@ internal static class StartPages
         var open = form.Submit(T("Open the vault"), async () =>
         {
             using var typed = password.Taken();
-            if (!await desk.Open(typed)) password.Wrong();
-            // A vault that comes from another PC: its keys don't work here yet. Or it is a backup, and what changes from now on would go into that.
-            else if (desk.Now is { Vault: { } opened } now && (now.WorksIn.IsEmpty && !now.Usable.IsEmpty && !now.Left.Contains("pc") || opened.IsBackup && !now.Left.Contains(ServersPage.InBackup(opened)))) window.Walk(NewPc(window));
+            // The window chooses the page at the moment in which the vault is open. Later a panel that somebody opened meanwhile would go with it.
+            window.AsksForPc = true;
+            bool isOpen = false;
+            try { isOpen = await desk.Open(typed); }
+            finally { if (!isOpen) window.AsksForPc = false; }
+            if (!isOpen) password.Wrong();
         });
         return new TaskPage(new Stack(new PageTitle(vault.Name, vault.Path), vault.WhyLocked.Length == 0 ? null! : new Notice { Outcome = Outcome.Information, Message = vault.WhyLocked }, form,
             new Cluster(open.Button(Look.Main), new Command(T("Forgot the password?"), () => window.Walk(Forgot(window))).Button(Look.Link)), OnlyFiles(window)));
     }
+
+    /// <summary>A vault that comes from another PC: its keys don't work here yet. Or it is a backup, and what changes from now on would go into that.</summary>
+    internal static bool IsNewHere(Desk now) => now is { IsOpen: true, Vault: { } opened } && !now.Left.Contains(OnlyLooks(opened))
+        && (now.WorksIn.IsEmpty && !now.Usable.IsEmpty && !now.Left.Contains("pc") || opened.IsBackup && !now.Left.Contains(ServersPage.InBackup(opened)));
+
+    private static string OnlyLooks(VaultNow vault) => "look " + vault.Path;
 
     public static UIElement Forgot(MainWindow window)
     {
@@ -181,7 +190,7 @@ internal static class StartPages
                     });
                     if (window.Desk.Now.Pc.Linux.FirstOrDefault(one => one.Needs != LinuxNeeds.Nothing && wanted.Contains(one.Name)) is { } not) window.Open(LinuxPanels.No(window, not));
                 }).Button(Look.Main),
-                new Command(T("Only look into the vault"), () => window.Walk(null)).Button())));
+                new Command(T("Only look into the vault"), () => { window.Desk.Leave(OnlyLooks(now.Vault)); window.Walk(null); }).Button())));
     }
 
     public static UIElement Lost(MainWindow window)
