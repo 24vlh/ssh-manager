@@ -2,7 +2,7 @@
 
 ## Unde merg cheile tale
 
-Fiecare comutator este o alegere separată. Când îl oprești, tot ce s-a scris pentru el se retrage. Setările tale de ssh și Git rămân cum erau. **Ce schimbă aceste comutatoare** numește fiecare fișier.
+Fiecare comutator este o alegere separată. Înainte să scrie ceva, îi vezi rândurile, iar ele se scriu numai după ce spui da. Când îl oprești, tot ce s-a scris pentru el se retrage. Setările tale de ssh și Git rămân cum erau. **Ce schimbă aceste comutatoare** numește fiecare fișier.
 
 Dacă alt program ține ocupat unul dintre aceste fișiere, alegerea ta rămâne valabilă. Prima pagină spune atunci ce lipsește, iar SSH Manager încearcă singur din nou.
 

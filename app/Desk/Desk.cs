@@ -86,6 +86,20 @@ public sealed record SignedNow(string Name, string Address, string Key);
 /// <param name="Words">What stands there afterwards, and what comes back.</param>
 public sealed record PcChange(string For, string File, string Words);
 
+/// <summary>Exactly what one switch is about to write.</summary>
+/// <param name="Replaced">The person's own values that count no more until the switch is off again.</param>
+/// <param name="IsWhole">False while nobody has opened the vault. Then nothing is known yet about the key for signatures and the folders with an account of their own.</param>
+public sealed record PcLines(ImmutableArray<FileLines> Files, ImmutableArray<(string Name, string Value)> Replaced, bool IsWhole = true);
+
+/// <param name="File">The file or the folder.</param>
+/// <param name="Where">Where in the file, or what lies in the folder.</param>
+/// <param name="Lines">The lines. Empty for a folder.</param>
+public sealed record FileLines(string File, string Where, ImmutableArray<string> Lines)
+{
+    /// <summary>The folder belongs to somebody else, and only these files in it are ours. Otherwise empty.</summary>
+    public string Files { get; init; } = "";
+}
+
 /// <param name="Kind">For example "Ed25519". A server often has several, and the page of a provider lists them all.</param>
 public sealed record ServerKey(string Kind, string Value);
 
@@ -431,6 +445,9 @@ public interface IDesk : IKeyFiles
     Task<SignedNow> TrySigning(string folder, CancellationToken stop, string linux = "");
     /// <summary>What the switches for this PC write into which files.</summary>
     ImmutableArray<PcChange> WhatChanges { get; }
+    /// <summary>The lines that a switch is about to write. It writes nothing and starts no Linux.</summary>
+    /// <param name="place">"Windows", "Git" or the name of a Linux.</param>
+    Task<PcLines> LinesFor(string place);
     /// <summary>From now on Git uses this key there, except in folders with an account of their own.</summary>
     void Use(GitSite site, string key, string account);
     /// <summary>The name that Git writes into commits now.</summary>

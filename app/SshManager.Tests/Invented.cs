@@ -279,6 +279,20 @@ internal sealed partial class Invented : IDesk
         return own is null ? new("Mira North", "mira@example.com", Now.Pc.SignsWith) : new(own.Name, own.Address, own.Key);
     }
 
+    /// <summary>The names of the places whose lines were asked for.</summary>
+    public List<string> Shown { get; } = [];
+    public async Task<PcLines> LinesFor(string place)
+    {
+        await Work();
+        Shown.Add(place);
+        string home = System.IO.Path.GetDirectoryName(DiskFolder)!, slashes = home.Replace('\\', '/'), files = T("Your servers, their keys and the public halves of yours. No private key is among them."), above = T("At the top, before your own lines");
+        return place switch
+        {
+            "Windows" => new([new(DiskFolder + @"\config", above, ["Include jsy-ssh-manager/config"]), new(DiskFolder + @"\jsy-ssh-manager", files, [])], []),
+            "Git" => new([new(home + @"\.gitconfig", "", [$"core.sshCommand = \"{slashes}/.ssh/jsy-ssh-manager/ssh-link.exe\" ssh", "gpg.format = ssh", $"gpg.ssh.program = {slashes}/.ssh/jsy-ssh-manager/ssh-link.exe", $"gpg.ssh.allowedSignersFile = {slashes}/.ssh/jsy-ssh-manager/allowed_signers", "user.signingKey = key::ssh-ed25519 AAAAC3Nz… GitHub", "commit.gpgSign = true", "tag.gpgSign = true"])], [("commit.gpgSign", "false")]),
+            _ => new([new("~/.ssh/config", above, ["Include jsy-ssh-manager/config"]), new("~/.ssh/jsy-ssh-manager", files, []), new("~/.gitconfig", T("At its end"), ["[includeIf \"gitdir:/\"]", "path = ~/.ssh/jsy-ssh-manager/git"]), new("~/.config/systemd/user", T("They connect this Linux with SSH Manager, and run only while something asks for a key."), []) { Files = T("Two small files of our own") }], [])
+        };
+    }
     public ImmutableArray<PcChange> WhatChanges =>
     [
         new("Windows", DiskFolder + @"\config", T("One line at the top: {0}", "Include jsy-ssh-manager/config") + "\n" + T("Everything else in it stays as it is, and without the switch the line goes again.")),

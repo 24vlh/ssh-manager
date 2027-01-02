@@ -458,6 +458,37 @@ public sealed class PcJobTests : DeskTest
         Assert.True(Directory.Exists(there[1].File));
     }
 
+    /// <summary>What the person agrees to is what stands in the files afterwards, and nothing is there before.</summary>
+    [Fact]
+    public async Task The_lines_that_are_shown_are_the_lines_that_are_written()
+    {
+        HaveLinux("Ubuntu");
+        string git = Path.Combine(Pc.Home, ".gitconfig");
+        Pc.Run(Pc.Git!, Folder, "config", "--global", "commit.gpgSign", "false");
+        byte[] before = await File.ReadAllBytesAsync(git);
+        var desk = await Opened("Home");
+        await desk.Change(desk.Now.Pc with { SignsWith = "Home" });
+        var windows = await desk.LinesFor("Windows");
+        var lines = await desk.LinesFor("Git");
+        var linux = await desk.LinesFor("Ubuntu");
+        Assert.Equal(before, await File.ReadAllBytesAsync(git));
+        Assert.False(File.Exists(OwnConfig));
+        Assert.Empty(Pc.Ran);
+        Assert.Equal([("commit.gpgSign", "false")], lines.Replaced);
+        Assert.Equal(git, Assert.Single(lines.Files).File);
+        await desk.Change(desk.Now.Pc with { Git = true });
+        Assert.Equal(lines.Files[0].Lines.Order(), Pc.Run(Pc.Git!, Folder, "config", "--global", "--list").Said.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => Assert.Single(lines.Files[0].Lines, one => one.Replace(" = ", "=", StringComparison.Ordinal).Equals(line, StringComparison.OrdinalIgnoreCase))).Order());
+        // Our own values are nobody's loss.
+        Assert.Empty((await desk.LinesFor("Git")).Replaced);
+        await desk.Change(desk.Now.Pc with { Windows = true, Linux = [new("Ubuntu", true)] });
+        Assert.Equal(Assert.Single(windows.Files[0].Lines), (await File.ReadAllLinesAsync(windows.Files[0].File))[0]);
+        Assert.True(Directory.Exists(windows.Files[1].File));
+        string In(string file) => Path.Combine(LinuxHome, file["~/".Length..]);
+        Assert.Equal(Assert.Single(linux.Files[0].Lines), (await File.ReadAllLinesAsync(In(linux.Files[0].File)))[0]);
+        Assert.True(Directory.Exists(In(linux.Files[1].File)) && Directory.Exists(In(linux.Files[3].File)));
+        Assert.Equal(linux.Files[2].Lines, (await File.ReadAllLinesAsync(In(linux.Files[2].File))).TakeLast(2).Select(line => line.Trim().Replace(LinuxHome, "~", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task Git_uses_the_keys_while_the_terminals_do_not()
     {

@@ -2,7 +2,7 @@
 
 ## Where your keys work
 
-Each switch is a choice of its own. Turning one off takes back everything that was written for it. Your own settings of ssh and Git stay as they were. **What these switches change** names every file.
+Each switch is a choice of its own. Before one writes anything, you see its lines, and they are written only after your yes. Turning one off takes back everything that was written for it. Your own settings of ssh and Git stay as they were. **What these switches change** names every file.
 
 If another program holds one of these files, your choice still counts. The first page then says what is missing, and SSH Manager tries again by itself.
 

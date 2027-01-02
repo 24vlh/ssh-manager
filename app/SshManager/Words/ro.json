@@ -1567,5 +1567,20 @@
  "How the key opens here": "Cum se deschide cheia aici",
  "SSH Manager was closed and has started for this. With the password of your vault, {0} goes on by itself, with the key {1}.": "SSH Manager era închis și a pornit pentru asta. Cu parola seifului tău, {0} merge singur mai departe, cu cheia {1}.",
  "Start when a key is needed": "Să pornească atunci când este nevoie de o cheie",
- "When Git or a Linux asks while SSH Manager is closed": "Când Git sau un Linux cere una, iar SSH Manager este închis"
+ "When Git or a Linux asks while SSH Manager is closed": "Când Git sau un Linux cere una, iar SSH Manager este închis",
+ "At the top, before your own lines": "La început, înaintea rândurilor tale",
+ "Your servers, their keys and the public halves of yours. No private key is among them.": "Serverele tale, cheile lor și jumătățile publice ale cheilor tale. Nicio cheie privată nu este printre ele.",
+ "A folder of our own": "Un folder al nostru",
+ "What these lines replace": "Ce înlocuiesc aceste rânduri",
+ "Your own value. It comes back when you switch this off.": "Valoarea ta. Revine când dezactivezi asta.",
+ "Everything else in the file stays as it is.": "Restul fișierului rămâne așa cum este.",
+ "These lines are written only after your yes": "Aceste rânduri se scriu numai după ce spui da",
+ "Write these lines": "Scrie aceste rânduri",
+ "Use your keys in Windows?": "Folosești cheile tale în Windows?",
+ "Use your keys in Git?": "Folosești cheile tale în Git?",
+ "At its end": "La sfârșitul lui",
+ "The lines for your signature and for folders with an account of their own come when you open the vault.": "Rândurile pentru semnătura ta și pentru folderele cu un cont propriu vin când deschizi seiful.",
+ "Use your keys in {0}?": "Folosești cheile tale în {0}?",
+ "They connect this Linux with SSH Manager, and run only while something asks for a key.": "Leagă acest Linux de SSH Manager și rulează doar cât timp ceva cere o cheie.",
+ "Two small files of our own": "Două fișiere mici ale noastre"
 }

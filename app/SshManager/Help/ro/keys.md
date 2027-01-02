@@ -27,7 +27,7 @@ Un server poate avea o regulă a lui. În detaliile lui, **Cum se deschide cheia
 
 ## Scoate o cheie
 
-Când iei un al doilea fișier al unei chei care este deja în seif, de exemplu cel pentru PuTTY, se păstrează amândouă. Detaliile cheii arată atunci **Fișierele ei originale**, fiecare cu dosarul din care a venit, și îl dau înapoi pe fiecare exact așa cum era.
+Când iei un al doilea fișier al unei chei care este deja în seif, de exemplu cel pentru PuTTY, se păstrează amândouă. Detaliile cheii arată atunci **Fișierele ei originale**, fiecare cu folderul din care a venit, și îl dau înapoi pe fiecare exact așa cum era.
 
 **Copiaz-o în alt seif…** pune o cheie într-un al doilea seif, de exemplu unul pentru serviciu, cu parola ei, cu toate fișierele ei originale și, dacă vrei, cu serverele ei. Cere parolele ambelor seifuri. Cheia rămâne și în seiful deschis.
 

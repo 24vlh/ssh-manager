@@ -204,13 +204,41 @@ public sealed partial class RealDesk
     {
         if (pc.Git is not { } program || pc.Ssh is not { } ssh) return;
         var git = new GitSetup(program, Memory);
-        var wanted = GitSetup.Wanted(ssh, setup.LinkCopy, setup.AllowedSigners, all.Signs, always: true, state.Windows ? null : setup.ForGit, starts: setup.Starts is not null);
-        GitFolder[] places = [.. all.Folders.Select(folder => new GitFolder(folder.Folder, folder.Site, GitSetup.ForFolder(all.Entries.First(entry => entry.Id == folder.Site).Current.Server!, KeyOf(all.Entries, folder.Site)!, ssh, setup.ForFolder(folder.Site),
-            (folder.Signs ?? (all.Signs is null ? null : true)) is { } always ? new(always, setup.LinkCopy, setup.AllowedSigners) : null, setup.Starts is null ? null : setup.LinkCopy)))];
+        var (wanted, places) = ForGit(state, all, setup, ssh);
         string next = string.Join('\n', wanted.Select(one => one.Key + "=" + one.Value).Concat(places.Select(place => place.Folder + "=" + place.Settings)));
         if (next == gitDone) return;
         git.TurnOn(wanted, places);
         gitDone = next;
+    }
+
+    /// <summary>The settings for everywhere, and the folders in which another account counts.</summary>
+    private static (IReadOnlyDictionary<string, string> Wanted, GitFolder[] Places) ForGit(PcState state, Wanted all, SshSetup setup, string ssh)
+    {
+        var wanted = GitSetup.Wanted(ssh, setup.LinkCopy, setup.AllowedSigners, all.Signs, always: true, state.Windows ? null : setup.ForGit, starts: setup.Starts is not null);
+        GitFolder[] places = [.. all.Folders.Select(folder => new GitFolder(folder.Folder, folder.Site, GitSetup.ForFolder(all.Entries.First(entry => entry.Id == folder.Site).Current.Server!, KeyOf(all.Entries, folder.Site)!, ssh, setup.ForFolder(folder.Site),
+            (folder.Signs ?? (all.Signs is null ? null : true)) is { } always ? new(always, setup.LinkCopy, setup.AllowedSigners) : null, setup.Starts is null ? null : setup.LinkCopy)))];
+        return (wanted, places);
+    }
+
+    public Task<PcLines> LinesFor(string place) => Do(() => Lines(place));
+
+    private PcLines Lines(string place)
+    {
+        string folder = pc.SshFolder, ours = Path.GetDirectoryName(Setup.Servers)!, above = T("At the top, before your own lines"), files = T("Your servers, their keys and the public halves of yours. No private key is among them.");
+        var all = WhatIsWanted();
+        if (place == "Windows") return new([new(Path.Combine(folder, "config"), above, [SshConfigWriter.IncludeLine]), new(ours, files, [])], []);
+        if (place == "Git")
+        {
+            if (pc.Git is not { } program || pc.Ssh is not { } ssh) throw new Problem(Reason.Missing, "git");
+            var (wanted, places) = ForGit(State, all ?? new("", [], [], [], null, new()), Setup, ssh);
+            var lines = new GitSetup(program, Memory).Lines(wanted, places);
+            return new([new(Path.Combine(Path.GetDirectoryName(folder)!, ".gitconfig"), "", [.. lines.All])], [.. lines.Replaced], all is not null);
+        }
+        // Git there gets a line only when it has to sign or a folder has an account of its own.
+        bool leads = all is null || all.Signs is not null || all.Folders.Length > 0;
+        return new([new("~/.ssh/config", above, [SshConfigWriter.IncludeLine]), new("~/.ssh/" + SshConfigWriter.Folder, files, []),
+            .. leads ? [new FileLines("~/.gitconfig", T("At its end"), ["[includeIf \"gitdir:/\"]", $"path = ~/.ssh/{SshConfigWriter.Folder}/git"])] : Array.Empty<FileLines>(),
+            new("~/.config/systemd/user", T("They connect this Linux with SSH Manager, and run only while something asks for a key."), []) { Files = T("Two small files of our own") }], [], all is not null);
     }
 
     // ---- Linux

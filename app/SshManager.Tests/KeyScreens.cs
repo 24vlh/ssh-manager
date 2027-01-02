@@ -16,6 +16,15 @@ internal static class KeyScreens
     private static bool Says(TestWindow window, string words) => Parts<TextBlock>(window.Window).Any(text => text.IsVisible && text.Text.Contains(words, StringComparison.Ordinal));
 
     /// <summary>A key whose passphrase only the person knows.</summary>
+    private static void Lines(Screen screen, PcNow pc, string name)
+    {
+        Reached.Behind(Of(screen).Desk).Show(Invented.Usual with { Pc = pc });
+        screen.Press(T("Settings"));
+        screen.Wait(300);
+        Parts<CheckBox>(screen.Window).First(box => System.Windows.Automation.AutomationProperties.GetName(box) == name).IsChecked = true;
+        screen.Wait(500);
+    }
+
     private static Desk Asked => Invented.WithHalf with { Keys = Invented.WithHalf.Keys.SetItem(1, Invented.WithHalf.Keys[1] with { Protection = Protection.Asked }) };
 
     public static IEnumerable<(string Name, Action<Screen> Open)> All() =>
@@ -61,6 +70,9 @@ internal static class KeyScreens
             screen.Press(T("Take them out…"));
             screen.Wait(200);
         }),
+        ("LinesGit", screen => Lines(screen, Invented.Usual.Pc with { Git = false }, "Git")),
+        ("LinesSsh", screen => Lines(screen, Invented.Usual.Pc with { Windows = false }, "Windows")),
+        ("LinesLinux", screen => Lines(screen, Invented.Usual.Pc with { Linux = [.. Invented.Usual.Pc.Linux.Select(one => one with { IsOn = false })] }, "Ubuntu")),
         ("SettingsChanges", screen => { screen.Press(T("Settings")); screen.Wait(300); screen.Press(T("Show…")); screen.Wait(200); })
     ];
 
@@ -272,6 +284,38 @@ internal static class KeyScreens
             window.Until(() => Says(window, "One of your own settings switches it off."), "The reason is missing.");
             Check(!Says(window, "Git signs with the key"), "The old good answer still stands there.");
             Equal("|", string.Join('|', desk.Tried), "Another place was tried");
+        }),
+        ("A switch writes only after the person has seen its lines", () =>
+        {
+            using var window = new TestWindow(make(Invented.Usual with { Pc = Invented.Usual.Pc with { Git = false } }, default));
+            var main = (MainWindow)window.Window;
+            var desk = Reached.Behind(main.Desk);
+            string title = "Use your keys in Git?";
+            CheckBox Git() => Parts<CheckBox>(Panel(window)!).Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "Git");
+            window.Invoke("Settings");
+            window.Render();
+            foreach (bool closes in new[] { false, true })
+            {
+                window.Toggle("Git");
+                window.Until(() => Panel(window)?.Title == title, "The lines did not come.");
+                Check(Parts<OutputText>(Panel(window)!).Single().Text.Contains("commit.gpgSign = true", StringComparison.Ordinal) && Parts<PanelLine>(Panel(window)!).Any(line => line.Title == "commit.gpgSign = false"), "The lines or the own value are missing.");
+                if (closes) main.ClosePanel(); else window.Invoke("Cancel");
+                window.Until(() => Panel(window)?.Title == "Settings" && Git().IsChecked == false, "The switch stayed on without a yes.");
+                Check(!desk.Now.Pc.Git, "It was written without a yes.");
+            }
+            window.Toggle("Git");
+            window.Until(() => Panel(window)?.Title == title, "The lines did not come again.");
+            window.Invoke("Write these lines");
+            window.Until(() => desk.Now.Pc.Git && Panel(window)?.Title == "Settings" && Git().IsChecked == true, "The yes did not write.");
+            window.Toggle("Git");
+            window.Until(() => !desk.Now.Pc.Git, "Switching it off asked something.");
+            window.Toggle("Ubuntu");
+            window.Until(() => !desk.Now.Pc.Linux.Single(one => one.Name == "Ubuntu").IsOn, "The Linux did not go off.");
+            window.Toggle("Ubuntu");
+            window.Until(() => Panel(window)?.Title == "Use your keys in Ubuntu?", "A Linux doesn't ask.");
+            window.Invoke("Write these lines");
+            window.Until(() => desk.Now.Pc.Linux.Single(one => one.Name == "Ubuntu").IsOn, "The yes for the Linux did not write.");
+            Equal("Git Git Git Ubuntu", string.Join(' ', desk.Shown), "The wrong lines were shown");
         }),
         ("The settings say what they write before anybody presses a switch", () =>
         {

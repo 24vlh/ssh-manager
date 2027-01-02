@@ -31,6 +31,10 @@ public sealed record GitFolder(string Folder, string Site, string Settings);
 /// <param name="File">The key file that signs, where no app opens the key.</param>
 public sealed record FolderSigning(bool Always, string Signer, string Allowed, string? File = null);
 
+/// <param name="All">Each setting as "name = value".</param>
+/// <param name="Replaced">The person's own values that they replace.</param>
+public sealed record GitLines(IReadOnlyList<string> All, IReadOnlyList<(string Name, string Value)> Replaced);
+
 /// <summary>
 /// Lets Git log in and sign through the app, with the settings of this account. The earlier values are written down first and come back when the app doesn't need the setting any more.
 /// A value that the person changed in the meantime stays.
@@ -108,6 +112,19 @@ public sealed class GitSetup(string git, string memory)
     {
         ArgumentNullException.ThrowIfNull(wanted);
         InFiles(() => Write(wanted, folders));
+    }
+
+    /// <summary>What <see cref="TurnOn"/> would write with the same words, without writing anything, and the values of the person that would go for that time.</summary>
+    public GitLines Lines(IReadOnlyDictionary<string, string> wanted, IReadOnlyCollection<GitFolder>? folders = null)
+    {
+        ArgumentNullException.ThrowIfNull(wanted);
+        var before = Before()?.Settings ?? [];
+        var now = Now();
+        return new([.. wanted.Select(one => $"{one.Key} = {one.Value}"), .. (folders ?? []).Select(folder => (Condition: Condition(folder.Folder), folder.Site)).OrderBy(place => place.Condition.Length).Select(place => $"includeIf.{place.Condition}.path = {Slashes(FileOf(place.Site))}")],
+            [.. from one in wanted
+                let there = now.GetValueOrDefault(one.Key)
+                where there is not null && there != one.Value && !(before.GetValueOrDefault(one.Key) is { } known && IsOurs(known, there))
+                select (one.Key, there)]);
     }
 
     private static void InFiles(Action work)
