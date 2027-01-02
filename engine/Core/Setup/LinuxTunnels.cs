@@ -128,16 +128,29 @@ public static class LinuxTunnels
     /// <summary>The words for a shell in the home of the login. It goes on for as long as a tunnel is on.</summary>
     public const string Stay = ".ssh/" + SshConfigWriter.Folder + "/stay";
 
-    /// <summary>A Linux that is on again runs the tunnels again that start by themselves.</summary>
-    internal const string TakeUp = "unit=\"$units/jsy-tunnel@.service\"\nif [ -s \"$ssh/jsy-linux/tunnels\" ] && [ ! -f \"$unit\" ]; then\n" + MakeService + MakeStay +
-        "awk -F '\\t' 'NF == 7 && $7 == \"on\" && $1 ~ /^[0-9]+$/ { print $1 }' \"$ssh/jsy-linux/tunnels\" | while read -r number; do systemctl --user enable --now \"jsy-tunnel@$number.service\" > /dev/null 2>&1 < /dev/null || true; done\nfi\n";
+    /// <summary>A Linux that is on again runs the tunnels again that start by themselves. One that runs by itself already is left alone, so a tunnel that the person stopped stays so.</summary>
+    internal const string TakeUp = "unit=\"$units/jsy-tunnel@.service\"\nif [ -s \"$ssh/jsy-linux/tunnels\" ]; then\nif [ ! -f \"$unit\" ]; then\n" + MakeService + MakeStay + """
+        fi
+        awk -F '\t' 'NF == 7 && $7 == "on" && $1 ~ /^[0-9]+$/ { print $1 }' "$ssh/jsy-linux/tunnels" | while read -r number; do
+            systemctl --user is-enabled --quiet "jsy-tunnel@$number.service" 2> /dev/null < /dev/null || systemctl --user enable --now "jsy-tunnel@$number.service" > /dev/null 2>&1 < /dev/null || true
+        done
+        fi
 
-    /// <summary>Without our lines ssh doesn't find the servers, so the tunnels end. Their list stays, because the person made it. What belongs to WSL Manager goes on.</summary>
+        """;
+
+    /// <summary>Without our lines ssh doesn't find the servers, so the tunnels end. Their list stays, because the person made it. Where WSL Manager runs them, only those end that lead through a server of ours.</summary>
     internal const string LetGo = """
         unit="$units/jsy-tunnel@.service"
         if [ -f "$unit" ] && grep -q '^# Written by SSH Manager' "$unit"; then
             if [ -f "$ssh/jsy-linux/tunnels" ]; then awk -F '\t' '$1 ~ /^[0-9]+$/ { print $1 }' "$ssh/jsy-linux/tunnels" | while read -r number; do systemctl --user disable --now "jsy-tunnel@$number.service" > /dev/null 2>&1 < /dev/null || true; done; fi
             rm -f "$unit"
+        elif [ -s "$ssh/jsy-linux/tunnels" ] && [ -f "$dir/config" ]; then
+            {
+                awk '$1 == "Host" { for (i = 2; i <= NF; i++) print "ours\t" $i }' "$dir/config"
+                if [ -f "$ssh/jsy-linux/servers" ]; then awk -F '\t' '{ print "theirs\t" $1 }' "$ssh/jsy-linux/servers"; fi
+                cat "$ssh/jsy-linux/tunnels"
+            } | awk -F '\t' 'NF == 2 && $1 == "ours" { ours[$2] = 1 } NF == 2 && $1 == "theirs" { delete ours[$2] } NF == 7 && $1 ~ /^[0-9]+$/ && ($4 in ours) { print $1 }' |
+                while read -r number; do systemctl --user disable --now "jsy-tunnel@$number.service" > /dev/null 2>&1 < /dev/null || true; done
         fi
         rm -f "$dir/tunnel" "$dir/stay" "$dir/stays"
 

@@ -99,7 +99,7 @@ The first command fetches the packages of [JSY Desktop](https://github.com/24vlh
 | `engine/Core` | Vault, keys, key files, agent, logins, and what is written for `ssh`, Git and Linux |
 | `engine/Link` | `ssh-link.exe`, a small program between Git or a Linux and the app |
 | `engine/CommandLine` | `sshm.exe` |
-| `app/SshManager.Tests`, `app/Desk.Tests`, `engine/Tests` | The tests |
+| `app/SshManager.Tests`, `app/Desk.Tests`, `engine/Tests` | The tests. `engine/together.sh` tries SSH Manager and WSL Manager in one throwaway Linux |
 | `app/wine` | Where the window is tested without Windows |
 
 [TESTING.md](TESTING.md) says how to test it.

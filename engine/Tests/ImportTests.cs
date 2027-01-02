@@ -255,7 +255,8 @@ public class SshConfigTests : Samples
         Assert.Equal((@"DOMAIN\alex", "2001:db8::7", 2222, "home"), (found["inner"].Login, found["inner"].Address, found["inner"].Port, found["inner"].Through));
         Assert.Equal([host.Public], found["inner"].HostKeys);
         Assert.Equal([host.Public], found["home"].HostKeys);
-        Assert.Contains("Host home 192.0.2.20\n", files["config"]);
+        Assert.Contains("Host home\n", files["config"]);
+        Assert.Contains("Match originalhost 192.0.2.20\n", files["config"]);
         // A key of which the vault has only the public part can't log in. ssh would wait for an answer that never comes, so its server is written without a key.
         string lent = files["config"][files["config"].IndexOf("Host lent", StringComparison.Ordinal)..];
         Assert.DoesNotContain("Identity", lent.Split("\nHost ")[0]);

@@ -64,12 +64,11 @@ public static class SshConfigWriter
             // Git and the server can share an address. ssh collects keys from every part that fits, so for the login of Git only the part of the site fits.
             var site = server.IsGit ? null : SiteAt(server.Address);
             bool isNamedSo = string.Equals(server.Name, server.Address, StringComparison.OrdinalIgnoreCase);
-            if (site is null || site.Login == server.Login || !(isTyped || isNamedSo)) Say(config, "Host " + server.Name + (isTyped ? " " + server.Address : ""), server);
-            else
-            {
-                if (!isNamedSo) Say(config, "Host " + server.Name, server);
-                Say(config, $"Match originalhost {server.Address} !user {site.Login}", server);
-            }
+            // An address counts only when the person types it. With a "Match final", as in Fedora, ssh reads everything once more, and "Host" then means the address that it found. So it would fit every other
+            // server at this address too. The line "Host" stays for the name, also an empty one, because other programs list the servers by it.
+            if (isNamedSo) config.Append(CultureInfo.InvariantCulture, $"\nHost {server.Name}\n");
+            else Say(config, "Host " + server.Name, server);
+            if (isTyped || isNamedSo) Say(config, $"Match originalhost {server.Address}" + (site is null || site.Login == server.Login ? "" : $" !user {site.Login}"), server);
             // The line for git clone names the address, so that leads to the site also when its own name is another one.
             if (server.IsGit && !isTyped && !isNamedSo && SiteAt(server.Address) == server && !servers.Values.Any(other => other != server && other.Login == server.Login && !other.IsGit && string.Equals(other.Address, server.Address, StringComparison.OrdinalIgnoreCase)))
                 Say(config, $"Match originalhost {server.Address} user {server.Login}", server);

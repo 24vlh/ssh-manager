@@ -228,7 +228,8 @@ public class PlaceTests : Samples
             Assert.Equal([$"identityfile {ssh}/{SshConfigWriter.Folder}/{key}.pub"], Say("ssh", ["-F", File("folder.ssh"), "-G", name], home, work).Split('\n').Where(line => line.StartsWith("identityfile", StringComparison.Ordinal)));
         Assert.Contains("user alex", Say("ssh", ["-F", File("folder.ssh"), "-G", "nas"], home, work));
         // Outside, the address leads to the usual account.
-        Assert.Contains("\nHost GitHub github.com\n", IO.ReadAllText(Path.Combine(app, "config")));
+        Assert.Contains("\nHost GitHub\n", IO.ReadAllText(Path.Combine(app, "config")));
+        Assert.Contains("\nMatch originalhost github.com\n", IO.ReadAllText(Path.Combine(app, "config")));
         Assert.Contains("\nHost github-work\n", IO.ReadAllText(Path.Combine(app, "config")));
 
         // The folder has to stand below what it changes. The app sees when another program broke that.

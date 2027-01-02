@@ -71,10 +71,10 @@ public static partial class LinuxSetup
 
     /// <summary>
     /// The last part of every configuration there: when the person opened a key, ssh asks its agent also for servers that the vault doesn't know. Without one everything is as the person has it, and an agent
-    /// of their own goes first.
+    /// of their own goes first. The servers of WSL Manager have another agent, and ssh takes the first one that it reads. So its lines are read before this, and ssh passes over them when there are none.
     /// </summary>
     internal static string LeadToOpen(int user) =>
-        string.Create(CultureInfo.InvariantCulture, $"\nMatch exec \"test -s ~/.ssh/{SshConfigWriter.Folder}/open/table && sh ~/.ssh/{SshConfigWriter.Folder}/open/ask\"\n  IdentityAgent /run/user/{user}/jsy-ssh-manager-keys.sock\n");
+        string.Create(CultureInfo.InvariantCulture, $"\nMatch all\n  Include jsy-linux/config\nMatch exec \"test -s ~/.ssh/{SshConfigWriter.Folder}/open/table && sh ~/.ssh/{SshConfigWriter.Folder}/open/ask\"\n  IdentityAgent /run/user/{user}/jsy-ssh-manager-keys.sock\n");
 
     private const string Asker = """
         #!/bin/sh

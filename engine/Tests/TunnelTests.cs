@@ -44,6 +44,7 @@ public sealed class TunnelTests : Samples
                     if lives; then printf 'ActiveState=active\nSubState=running\nExecMainStartTimestamp=Sat 2027-01-02 07:38:00 UTC\n'
                     elif [ -s "$at/$unit.on" ]; then printf 'ActiveState=activating\nSubState=auto-restart\nExecMainStartTimestamp=\n'
                     else printf 'ActiveState=inactive\nSubState=dead\nExecMainStartTimestamp=\n'; fi ;;
+                *is-enabled*) [ -s "$at/$unit.on" ]; exit ;;
                 *list-units*) for unit in 1 2 3; do if [ -s "$at/$unit.on" ]; then echo "jsy-tunnel@$unit.service loaded active running"; fi; done ;;
                 *"disable --now jsy-tunnel"* | *" stop jsy-tunnel"*) end ;;
                 *"enable --now jsy-tunnel"* | *" start jsy-tunnel"*) begin ;;

@@ -377,6 +377,11 @@ public sealed class LinuxTests : Samples
             using var run = Process.Start(start)!;
             return [.. run.StandardOutput.ReadToEnd().Split('\n').Where(line => line.Split(' ')[0] is "identityfile" or "identityagent" or "identitiesonly" or "addkeystoagent" or "forwardagent").Select(line => line.Replace("~/.ssh/", "", StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
         }
+        // Fedora reads everything twice, and the second time with the address instead of the name. Another server of the person at that address keeps its own settings.
+        IO.AppendAllText(File("ssh.conf"), "\nHost other\n  HostName h.example\n  Port 2022\nMatch final all\n  Compression no\n");
+        Assert.DoesNotContain("identityfile my 100%% key", Of("other"));
+        Assert.DoesNotContain("identitiesonly yes", Of("other"));
+        Assert.Contains("identityfile my 100%% key", Of("h.example"));
         string adds = way == LinuxWay.UntilItStops ? "true" : "false";
         string[] agent = way == LinuxWay.UntilItStops ? ["identityagent " + address] : [];
         string[] home = Of("home"), away = Of("away");
