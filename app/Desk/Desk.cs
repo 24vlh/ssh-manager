@@ -226,6 +226,19 @@ public sealed record BackupFile(string Path, DateTime At, bool ByItself);
 public sealed record Conflict(string Id, string Name, DateTime Here, string OtherPc, DateTime There, ImmutableArray<(string What, string Here, string There)> Lines);
 
 /// <param name="Name">The name of the vault. A backup has the one of its vault, without the date.</param>
+/// <summary>What a vault of version 4 brings into a new one.</summary>
+/// <param name="AsksPassphrases">Some keys have a passphrase. The old vault never kept one.</param>
+/// <param name="Fingerprints">So many servers had only a fingerprint, so they are compared once more.</param>
+/// <param name="KeepsPassword">Its password is good enough for the new one.</param>
+/// <param name="LeftOut">Files that can't come along, and why.</param>
+public sealed record OldVaultNow(int Keys, int Servers, bool AsksPassphrases, int Fingerprints, bool KeepsPassword, ImmutableArray<(string Name, string Why)> LeftOut)
+{
+    /// <summary>The name of the file that the servers would be in, when it isn't there.</summary>
+    public string NoServerFile { get; init; } = "";
+    /// <summary>Its name when it is there and can't be read.</summary>
+    public string UnreadServerFile { get; init; } = "";
+}
+
 /// <param name="Code">Number and day of the recovery code, or null when there is none.</param>
 /// <param name="KeptPassphrases">The names of the keys whose passphrase the vault keeps.</param>
 public sealed record VaultNow(string Name, string Path, DateTime PasswordSince, (int Number, DateTime At)? Code, ImmutableArray<string> KeptPassphrases, BackupNow? Backup)
@@ -540,6 +553,14 @@ public interface IDesk : IKeyFiles
     string FreePath(string name);
     Task Create(string path, Secret password);
     Task<bool> Open(Secret password);
+    /// <summary>A file of version 4. It can't be used, only read.</summary>
+    bool IsOldVault(string path);
+    /// <summary>Read it, and keep what is in it until <see cref="MakeFromOld"/> or <see cref="DropOldVault"/>. Null when the password is wrong. The file stays as it is.</summary>
+    Task<OldVaultNow?> ReadOldVault(string path, Secret password);
+    /// <summary>Make a new vault with everything that the old one brings, and open it. The answer is a recovery code to write down.</summary>
+    /// <param name="password">Null for the one of the old vault.</param>
+    Task<NewCode?> MakeFromOld(string path, Secret? password);
+    void DropOldVault();
     void Lock();
     /// <summary>Another vault, or a backup in its place.</summary>
     void Choose(string path);

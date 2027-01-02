@@ -163,17 +163,7 @@ public static class KeyImport
                 if (KeyFile.Read(bytes.Bytes) is not { } key) { bytes.Dispose(); continue; }
                 string beside = path + ".pub";
                 byte[] shown = File.Exists(beside) && new FileInfo(beside).Length <= KeyFile.Most ? File.ReadAllBytes(beside) : [];
-                bool good = PublicKey.TryReadLine(System.Text.Encoding.UTF8.GetString(shown).TrimStart('\uFEFF').Split('\n')[0].Trim(), out var other, out string comment);
-                // A .pub of another key stays out, or the person would put the wrong one on a server.
-                bool isOther = good && key.Public is not null && !key.Public.Equals(other);
-                if (isOther) (good, comment) = (false, "");
-                var own = bytes;
-                keys.Add(new FoundKey(own)
-                {
-                    Path = path, Key = key, Public = key.Public ?? other, PublicPath = good ? beside : null, HasOtherHalf = isOther, PublicBytes = good ? shown : [],
-                    Comment = key.Comment.Length > 0 ? key.Comment : comment,
-                    Entry = Known(kept, vault, key, own)
-                });
+                keys.Add(With(path, key, bytes, shown, Known(kept, vault, key, bytes)));
             }
             catch (Problem problem) { bytes?.Dispose(); left.Add(new(path, problem.Reason)); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { bytes?.Dispose(); left.Add(new(path, Reason.CannotRead)); }
@@ -184,14 +174,30 @@ public static class KeyImport
         return new(keys, left) { Halves = halves };
     }
 
+    /// <param name="shown">What stands in the .pub beside it, or nothing.</param>
+    internal static FoundKey With(string path, KeyFile key, Secret bytes, byte[] shown, string? entry)
+    {
+        bool good = PublicKey.TryReadLine(System.Text.Encoding.UTF8.GetString(shown).TrimStart('\uFEFF').Split('\n')[0].Trim(), out var other, out string comment);
+        // A .pub of another key stays out, or the person would put the wrong one on a server.
+        bool isOther = good && key.Public is not null && !key.Public.Equals(other);
+        if (isOther) (good, comment) = (false, "");
+        return new(bytes)
+        {
+            Path = path, Key = key, Public = key.Public ?? other, PublicPath = good ? path + ".pub" : null, HasOtherHalf = isOther, PublicBytes = good ? shown : [],
+            Comment = key.Comment.Length > 0 ? key.Comment : comment, Entry = entry
+        };
+    }
+
     private static FoundHalf? HalfOf(string path)
     {
         if (new FileInfo(path) is not { Exists: true, Length: > 0 and <= KeyFile.Most } file || (file.Attributes & OnlyOnline) != 0) return null;
-        byte[] bytes = File.ReadAllBytes(path);
-        // A certificate stands in such a file too. It is signed by somebody and ends, so it is no key to keep.
-        return PublicKey.TryReadLine(System.Text.Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF').Split('\n')[0].Trim(), out var shown, out string comment) && !shown.Type.Contains("-cert-", StringComparison.Ordinal)
-            ? new(path, shown, comment) { Bytes = bytes } : null;
+        return Half(path, File.ReadAllBytes(path));
     }
+
+    internal static FoundHalf? Half(string path, byte[] bytes) =>
+        // A certificate stands in such a file too. It is signed by somebody and ends, so it is no key to keep.
+        PublicKey.TryReadLine(System.Text.Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF').Split('\n')[0].Trim(), out var shown, out string comment) && !shown.Type.Contains("-cert-", StringComparison.Ordinal)
+            ? new(path, shown, comment) { Bytes = bytes } : null;
 
     /// <summary>A key file that came from another place, such as a Linux, ready for the vault.</summary>
     /// <param name="file">Its content. It belongs to the answer from now on.</param>

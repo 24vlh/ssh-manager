@@ -13,6 +13,8 @@
     <!-- ssh-link and the starter are for the .NET Framework, so their rules are tested as a source. -->
     <Compile Include="../Link/CommandLine.cs" Link="LinkCommandLine.cs" />
     <Compile Include="../Starter/Waiting.cs" Link="StarterWaiting.cs" />
+    <!-- The program of version 4 wrote these, with keys made for it. -->
+    <EmbeddedResource Include="Version4/*" LogicalName="%(Filename)%(Extension)" />
     <ProjectReference Include="../Core/SshManager.Core.csproj" />
     <!-- GuardTests start it as a program of its own. -->
     <ProjectReference Include="../CommandLine/sshm.csproj" />

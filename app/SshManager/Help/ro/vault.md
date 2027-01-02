@@ -7,6 +7,7 @@
 - **Nu mai este nici parola, nici foaia.** Nimeni nu poate deschide seiful, nici noi. Creează chei noi și spune-le serverelor și site-urilor Git.
 - **Lângă seif este un al doilea fișier al lui.** Un program pentru cloud îl face când două PC-uri salvează în același timp. Prima pagină îți propune să le unească.
 - **Un server sau o cheie a fost scoasă.** Pe pagina Seif, apasă **Adu ceva înapoi…** și bifează ce vrei înapoi.
+- **Ai un seif din versiunea 4.** Alege-l la **Deschide un seif sau o copie de siguranță…**. SSH Manager îi citește cheile și serverele cu parola veche, arată ce se preia și face un seif nou. Fișierul vechi rămâne așa cum este.
 
 ## O copie de siguranță bună
 

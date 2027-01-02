@@ -7,6 +7,7 @@
 - **Both are gone.** Nobody can open the vault, we can't either. Make new keys and let your servers and Git sites know them.
 - **A second file of the vault lies beside it.** A cloud program makes one when two PCs save at the same time. The first page offers to put both together.
 - **A server or a key was removed.** On the page Vault, press **Bring something back…** and tick what you want back.
+- **You have a vault of version 4.** Choose it under **Open a vault or a backup…**. SSH Manager reads its keys and servers with the old password, shows what comes along and makes a new vault. The old file stays as it is.
 
 ## A good backup
 

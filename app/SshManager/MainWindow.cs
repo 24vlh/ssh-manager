@@ -206,7 +206,17 @@ public sealed class MainWindow : AppShell
     /// <summary>Choose a vault file. It is opened with its password afterwards.</summary>
     internal void ChooseVault()
     {
-        if (FileChoice.OpenFile("vault", Vaults, T("Choose your vault")) is not { } path) return;
+        if (FileChoice.OpenFile("vault", Vaults, T("Choose your vault")) is { } path) Use(path);
+    }
+
+    /// <summary>A file of version 4 makes a new vault first.</summary>
+    internal void Use(string path)
+    {
+        if (Desk.IsOldVault(path))
+        {
+            Walk(StartPages.OldVault(this, path));
+            return;
+        }
         Walk(null);
         Desk.Choose(path);
     }

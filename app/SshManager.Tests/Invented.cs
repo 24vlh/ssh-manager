@@ -494,6 +494,29 @@ internal sealed partial class Invented : IDesk
         return true;
     }
 
+    public bool IsOldVault(string path) => path.Contains("Old PC", StringComparison.Ordinal);
+
+    /// <summary>What a vault of version 4 brought, as long as it is kept.</summary>
+    public OldVaultNow? Old { get; private set; }
+    internal static OldVaultNow OldOne => new(6, 9, true, 7, true, [("old-router.key", T("{0} is not a private key.", "old-router.key"))]);
+
+    public async Task<OldVaultNow?> ReadOldVault(string path, Secret password)
+    {
+        await Work();
+        return Text(password) == Password ? Old = OldOne : null;
+    }
+
+    public void DropOldVault() => Old = null;
+
+    public async Task<NewCode?> MakeFromOld(string path, Secret? password)
+    {
+        if (Old is null) throw new DeskProblem(T("The old vault isn't open any more. Choose it again."));
+        using var own = password ?? Secret.FromText(Password);
+        await Create(path, own);
+        DropOldVault();
+        return await MakeCode(own);
+    }
+
     public void Lock() => Set(Now with { IsOpen = false });
     public void Choose(string path) => Set(Now with { IsOpen = false, Vault = (Now.Vault ?? Usual.Vault!) with { File = VaultFile.Fine } });
 

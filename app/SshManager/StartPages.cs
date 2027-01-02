@@ -41,16 +41,73 @@ internal static class StartPages
         return tick;
     }
 
+    /// <summary>A file of version 4 was chosen. It opens with its password, and nothing is written yet.</summary>
+    public static UIElement OldVault(MainWindow window, string path)
+    {
+        var password = new SecretField(T("_Password of the old vault"));
+        var form = new Form(password);
+        var read = form.Submit(T("Read the old vault"), async () =>
+        {
+            using var typed = password.Taken();
+            if (await window.Desk.ReadOldVault(path, typed) is { } found) window.Walk(OldVaultRead(window, path, found), window.Desk.DropOldVault);
+            else password.Wrong();
+        });
+        return new TaskPage(new Stack(
+            new PageTitle(T("A vault of version 4"), path),
+            Words.Body(T("This version can't work with it directly. It reads the old vault and makes a new one from it. The old file stays as it is.")),
+            form,
+            new Cluster(read.Button(Look.Main), new Command(T("Cancel"), () => window.Walk(null)).Button(Look.Link))));
+    }
+
+    /// <summary>What comes along and what doesn't, before the new vault is made.</summary>
+    internal static UIElement OldVaultRead(MainWindow window, string path, OldVaultNow found)
+    {
+        var desk = window.Desk;
+        var place = new PathField(T("_New vault"), PathMode.NewFile, "vault", MainWindow.Vaults) { Value = desk.FreePath(System.IO.Path.GetFileNameWithoutExtension(path)), PickTitle = T("Where should the vault lie?") };
+        CheckBox same = Choice.Tick(T("Keep the password of the old vault"), found.KeepsPassword ? T("Without the tick you choose a new one on the next page.") : T("It is too easy to guess, so you choose a new one on the next page."));
+        same.IsChecked = same.IsEnabled = found.KeepsPassword;
+        var parts = new Stack(
+            new PageTitle(T("This comes into your new vault"), T("Nothing is written yet.")),
+            new PanelLine("key", Count("{0} key", "{0} keys", found.Keys), found.AsksPassphrases ? T("With their original files. The old vault kept no passphrases, so you are asked for them when a key is needed.") : T("With their original files")),
+            new PanelLine("server", Count("{0} server", "{0} servers", found.Servers), found.NoServerFile.Length > 0 ? T("The old vault kept its servers in the file {0} beside it, and there is none.", found.NoServerFile)
+                : found.UnreadServerFile.Length > 0 ? T("The file {0} belongs to another vault or is damaged.", found.UnreadServerFile) : T("With their addresses and the key of each one")));
+        void Behind(string what, string why) => parts.Children.Add(new PanelLine("warning", T("Stays behind: {0}", what), why));
+        if (found.Fingerprints > 0) Behind(T("how your servers prove themselves"), T("The old vault has only fingerprints, and ssh needs more. At the first login to each server you compare its key once."));
+        if (found.LeftOut.Length > 3) Behind(Count("{0} file", "{0} files", found.LeftOut.Length), string.Join(", ", found.LeftOut.Select(one => one.Name)));
+        else foreach (var (name, why) in found.LeftOut) Behind(name, why);
+        var form = new Form(place, same);
+        var make = form.Submit(T("Make the new vault"), async () =>
+        {
+            if (same.IsChecked == true) await Made(window, place.Value, null);
+            else window.Walk(New(window, place.Value), desk.DropOldVault);
+        });
+        parts.Children.Add(form);
+        parts.Children.Add(new Cluster(make.Button(Look.Main), new Command(T("Cancel"), () => { desk.DropOldVault(); window.Walk(null); }).Button(Look.Link)));
+        return new TaskPage(parts);
+    }
+
+    private static async Task Made(MainWindow window, string path, Secret? password)
+    {
+        if (await window.Desk.MakeFromOld(path, password) is { } code) window.Walk(FirstCode(window, code, () => Next(window)), () => CodeOnPaper.Drop(window, code));
+        else await Next(window);
+    }
+
     /// <summary>The password is the person's own choice. The place of the file has a good default.</summary>
-    public static UIElement New(MainWindow window)
+    /// <param name="fromOld">Where the vault goes that is made from one of version 4. Null for an empty one.</param>
+    public static UIElement New(MainWindow window, string? fromOld = null)
     {
         var password = new SecretField(T("_Password"), SecretMode.New, Long) { Least = 12, CanMake = false };
         var again = new SecretField(T("_Once more"), SecretMode.Repeat) { Of = password };
-        var place = new PathField(T("_File"), PathMode.NewFile, "vault", MainWindow.Vaults) { Value = window.Desk.FreePath(T("My keys")), PickTitle = T("Where should the vault lie?") };
+        var place = new PathField(T("_File"), PathMode.NewFile, "vault", MainWindow.Vaults) { Value = fromOld ?? window.Desk.FreePath(T("My keys")), PickTitle = T("Where should the vault lie?") };
         var form = new Form(password, again, new Summary(T("Where it lies"), () => place.Value, place));
         var make = form.Submit(T("Create the vault"), async () =>
         {
             using var typed = password.Taken();
+            if (fromOld is not null)
+            {
+                await Made(window, place.Value, typed);
+                return;
+            }
             await window.Desk.Create(place.Value, typed);
             if (await window.Desk.MakeCode(typed) is { } code) window.Walk(FirstCode(window, code, () => Next(window)), () => CodeOnPaper.Drop(window, code));
             else await Next(window);
@@ -59,7 +116,7 @@ internal static class StartPages
             new PageTitle(T("Choose your password"), T("It opens your vault. Several words that only you would put together are easy to keep and hard to guess.")),
             form,
             Words.Small(T("Nobody can reset the password, we can't either. That is why a recovery code on paper comes next.")),
-            new Cluster(make.Button(Look.Main), Back(window))));
+            new Cluster(make.Button(Look.Main), fromOld is null ? Back(window) : new Command(T("Cancel"), () => { window.Desk.DropOldVault(); window.Walk(null); }).Button(Look.Link))));
     }
 
     private static async Task Next(MainWindow window)

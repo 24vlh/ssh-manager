@@ -250,12 +250,14 @@ internal static class Program
         });
         Add("HomeLeaveStart", screen =>
         {
-            Walk(screen, Desk.Empty, StartPages.New);
+            Walk(screen, Desk.Empty, window => StartPages.New(window));
             screen.Wait(300);
             Type(Parts<SecretField>(screen.Window).First(field => field.IsVisible), "blue kettle on the roof");
             Home(screen);
         });
-        Add("NewVault", screen => Walk(screen, Desk.Empty, StartPages.New));
+        Add("NewVault", screen => Walk(screen, Desk.Empty, window => StartPages.New(window)));
+        Add("OldVault", screen => Walk(screen, Desk.Empty, window => StartPages.OldVault(window, @"D:\Old PC\keys.sshvault")));
+        Add("OldVaultRead", screen => Walk(screen, Desk.Empty, window => StartPages.OldVaultRead(window, @"D:\Old PC\keys.sshvault", Invented.OldOne)));
         Add("FirstCode", screen => Walk(screen, Invented.Fresh, window => StartPages.FirstCode(window, Invented.CodeNumber(1), () => Task.CompletedTask)));
         Add("FoundHere", screen => Walk(screen, Invented.Fresh, window => StartPages.Found(window, Invented.OnThisPc)));
         Add("Locked", screen => Show(screen, Invented.Locked));
@@ -1223,6 +1225,44 @@ internal static class Program
             window.Until(() => main.Front != form, "The second time nothing asks.");
             window.Invoke("Leave the form");
             window.Until(() => Parts<PageTitle>(main.Front!).All(title => title.Title != "Leave this form?"), "The question stays.");
+        }),
+        ("A vault of version 4 is read first, and a new one comes from it with its password or another one", () =>
+        {
+            using var window = new TestWindow(make(Desk.Empty, default));
+            var main = (MainWindow)window.Window;
+            var own = (Invented)Reached.Behind(main.Desk);
+            void Read()
+            {
+                main.Use(@"D:\Old PC\keys.sshvault");
+                window.Render();
+                Write(window, Invented.Password);
+                window.Invoke("Read the old vault");
+                window.Until(() => Parts<PageTitle>(main.Front!).Any(title => title.Title == "This comes into your new vault"), "What comes along isn't shown.");
+            }
+            main.Use(@"D:\Old PC\keys.sshvault");
+            window.Render();
+            Write(window, "another password");
+            window.Invoke("Read the old vault");
+            window.Until(() => Parts<SecretField>(main.Front!).Single() is { IsEnabled: true } field && Parts<System.Windows.Controls.PasswordBox>(field).First().IsEnabled, "A wrong password ends the page.");
+            Check(own.Old is null, "A wrong password opens it.");
+            Read();
+            Check(Parts<PathField>(main.Front!).Single().Value == @"D:\Vaults\keys.sshvault", "The new vault has no place.");
+            window.Invoke("Cancel");
+            Check(own.Old is null, "The old vault stays in the memory.");
+            Read();
+            PressHome(main);
+            window.Until(() => own.Old is null, "The old vault stays in the memory after the name was pressed.");
+            Read();
+            window.Toggle("Keep the password of the old vault");
+            window.Invoke("Make the new vault");
+            window.Until(() => Parts<PageTitle>(main.Front!).Any(title => title.Title == "Choose your password"), "No other password can be chosen.");
+            Check(own.Old is not null, "The old vault is gone before the new one is made.");
+            window.Invoke("Cancel");
+            Check(own.Old is null, "The old vault stays in the memory after the password page.");
+            Read();
+            window.Invoke("Make the new vault");
+            window.Until(() => Parts<PageTitle>(main.Front!).Any(title => title.Title == "Write down a recovery code"), "No new vault was made.");
+            Check(main.Desk.Now.Vault!.Name == "keys" && own.Old is null, "It has another name, or the old one stays open.");
         }),
         ("What was found goes with its panel", () =>
         {

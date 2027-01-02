@@ -225,37 +225,41 @@ public sealed partial class RealDesk
         var servers = all.Servers.Where(server => things.Contains(server.Key)).Select(server => server.Value).ToArray();
         foreach (var (which, typed) in passphrases) if (all.Keys.TryGetValue(which, out var key) && !key.Unlock(typed)) return which;
         var at = DateTimeOffset.UtcNow;
-        open.Change(draft =>
-        {
-            // The same key can lie in several files.
-            var own = new Dictionary<string, string>();
-            foreach (var (which, key) in keys)
-            {
-                // An old file can show only with its passphrase which key it is.
-                if (draft.Entries.Whole(key.Public) is { } same) key.AddFileTo(draft, same.Id);
-                // The file that would have given the name may have stayed out.
-                else key.AddTo(draft, FreeName(all.Names[which], draft.Entries.Select(entry => entry.Current.Key?.Name).OfType<string>(), " "), draft.Entries.Half(key.Public));
-            }
-            foreach (var entry in draft.Entries) if (entry.Current.Key is { Public.Length: > 0, IsWhole: true } there) own.TryAdd(there.Public, entry.Id);
-            // The whole key may have come in with the same press.
-            foreach (var (which, half) in halves) if (!own.ContainsKey(half.Public.Base64) && draft.Entries.Half(half.Public) is null) half.AddTo(draft, all.Names[which]);
-            var places = draft.Entries.Where(entry => entry.Current.Server is not null).ToDictionary(entry => entry.Current.Server!.Name, entry => entry.Id, StringComparer.OrdinalIgnoreCase);
-            foreach (var server in servers.OrderBy(server => server.Through.Length > 0))
-            {
-                string? key = server.KeyFiles.Select(path => all.All.Keys.FirstOrDefault(key => key.Path == path)?.Public?.Base64).OfType<string>().Select(shown => own.GetValueOrDefault(shown)).FirstOrDefault(id => id is not null);
-                places[server.Name] = draft.Add(new ServerEntry
-                {
-                    Name = server.Name, Address = server.Address, Port = server.Port, Login = server.Login, Key = key, Added = at, Through = places.GetValueOrDefault(server.Through),
-                    Git = GitSites.Find(server.Address) is null ? null : new(), IsForAddress = GitSites.Find(server.Address) is not null && draft.Entries.All(entry => entry.Current.Server?.Address != server.Address),
-                    HostKeys = GitSites.Find(server.Address) is { } site ? Trusted(site, at) : [.. server.HostKeys.Select(host => new HostKey(host.Base64, at))]
-                });
-            }
-        });
+        open.Change(draft => BringIn(draft, [.. keys.Select(key => (all.Names[key.Key], key.Value))], [.. halves.Select(half => (all.Names[half.Key], half.Value))], servers, all.All.Keys, at));
         Drop(ref found);
         Afterwards(() => LookAtFiles(open));
         Show();
         return null;
     });
+
+    /// <param name="seen">All keys that were found, also those that stay out. A server can name one that the vault has already.</param>
+    private static void BringIn(Draft draft, (string Name, FoundKey Key)[] keys, (string Name, FoundHalf Half)[] halves, IReadOnlyList<FoundServer> servers, IReadOnlyList<FoundKey> seen, DateTimeOffset at)
+    {
+        // The same key can lie in several files.
+        var own = new Dictionary<string, string>();
+        var files = new Dictionary<string, string>();
+        foreach (var (name, key) in keys)
+        {
+            // An old file can show only with its passphrase which key it is.
+            if (draft.Entries.Whole(key.Public) is { } same) key.AddFileTo(draft, files[key.Path] = same.Id);
+            // The file that would have given the name may have stayed out.
+            else files[key.Path] = key.AddTo(draft, FreeName(name, draft.Entries.Select(entry => entry.Current.Key?.Name).OfType<string>(), " "), draft.Entries.Half(key.Public));
+        }
+        foreach (var entry in draft.Entries) if (entry.Current.Key is { Public.Length: > 0, IsWhole: true } there) own.TryAdd(there.Public, entry.Id);
+        // The whole key may have come in with the same press.
+        foreach (var (name, half) in halves) if (!own.ContainsKey(half.Public.Base64) && draft.Entries.Half(half.Public) is null) half.AddTo(draft, name);
+        var places = draft.Entries.Where(entry => entry.Current.Server is not null).ToDictionary(entry => entry.Current.Server!.Name, entry => entry.Id, StringComparer.OrdinalIgnoreCase);
+        foreach (var server in servers.OrderBy(server => server.Through.Length > 0))
+        {
+            string? key = server.KeyFiles.Select(path => files.GetValueOrDefault(path) ?? (seen.FirstOrDefault(key => key.Path == path)?.Public is { } shown ? own.GetValueOrDefault(shown.Base64) : null)).FirstOrDefault(id => id is not null);
+            places[server.Name] = draft.Add(new ServerEntry
+            {
+                Name = server.Name, Address = server.Address, Port = server.Port, Login = server.Login, Key = key, Added = at, Through = places.GetValueOrDefault(server.Through),
+                Git = GitSites.Find(server.Address) is null ? null : new(), IsForAddress = GitSites.Find(server.Address) is not null && draft.Entries.All(entry => entry.Current.Server?.Address != server.Address),
+                HostKeys = GitSites.Find(server.Address) is { } site ? Trusted(site, at) : [.. server.HostKeys.Select(host => new HostKey(host.Base64, at))]
+            });
+        }
+    }
 
     // ---- Make and change
 
