@@ -30,12 +30,15 @@ internal sealed class ServersPage
         connect = new Command(T("Connect"), () => Go(window.Desk.Visit(search.Text)), "arrowRight");
         list.AddColumn(T("Where"), place => new RecordTitle(place.IsGit ? "code" : "server", place.Name, place.Who)).SortBy(place => place.Name).Width = 2;
         list.AddText(T("Key"), place => place.Key).HideBelow = 620;
-        list.AddColumn(T("Last time"), place => place.State switch
+        var last = list.AddColumn(T("Last time"), place => place.State switch
         {
             PlaceState.Stopped => new RowState { Label = T("Another server key"), Detail = T("We stopped the login"), State = State.Error },
             PlaceState.NotTried => new RowState { Label = T("Not used yet"), State = State.Inactive, SymbolName = "neverDone" },
             _ => new RowState { Label = Lang.When(place.Used!.Value), State = State.Active }
-        }).Width = 1.3;
+        });
+        last.Width = 1.3;
+        // In a narrow window the name and the address need the room.
+        last.StackBelow = 560;
         list.AddStep(place => place.State == PlaceState.Stopped ? new NextStep(T("See why"), () => Go(window.Desk.Visit(place)))
             : place.IsGit ? NextStep.None(T("Git uses it"))
             : new NextStep(T("Connect"), () => Go(window.Desk.Visit(place))), T("Connect"), T("See why"), T("Git uses it"));
