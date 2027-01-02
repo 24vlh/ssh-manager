@@ -231,6 +231,8 @@ public sealed record Conflict(string Id, string Name, DateTime Here, string Othe
 public sealed record VaultNow(string Name, string Path, DateTime PasswordSince, (int Number, DateTime At)? Code, ImmutableArray<string> KeptPassphrases, BackupNow? Backup)
 {
     public VaultFile File { get; init; }
+    /// <summary>The drive of a missing vault when that is away or locked, for example "E:". Otherwise empty.</summary>
+    public string Away { get; init; } = "";
     /// <summary>The file was gone or damaged when it was opened, so this is what the last save had replaced. The last change can be missing.</summary>
     public bool IsFromBefore { get; init; }
     /// <summary>Why the app locked it by itself when that needs a word, for example after a new password on another PC. Otherwise empty.</summary>
@@ -312,6 +314,8 @@ public sealed record PcNow(bool Windows, bool Git, string SignsWith, ImmutableAr
 {
     /// <summary>A program that needs a key starts SSH Manager when it is closed, and only the question comes.</summary>
     public bool StartsWhenNeeded { get; init; } = true;
+    /// <summary>A starter on this PC waits for the drive on which SSH Manager lies, and starts it then.</summary>
+    public bool WaitsForDrive { get; init; }
     /// <summary>The vault locks when Windows locks, and when the PC goes to sleep.</summary>
     public bool LocksWithWindows { get; init; } = true;
     /// <summary>Git is installed on this PC.</summary>
@@ -469,6 +473,8 @@ public interface IDesk : IKeyFiles
     /// <summary>The lines that a switch is about to write. It writes nothing and starts no Linux.</summary>
     /// <param name="place">"Windows", "Git" or the name of a Linux.</param>
     Task<PcLines> LinesFor(string place);
+    /// <summary>The drive of SSH Manager when it can be missing at the sign-in. Otherwise null.</summary>
+    Task<(string Name, DriveKind Kind)?> DriveAtSignIn();
     /// <summary>From now on Git uses this key there, except in folders with an account of their own.</summary>
     void Use(GitSite site, string key, string account);
     /// <summary>The name that Git writes into commits now.</summary>

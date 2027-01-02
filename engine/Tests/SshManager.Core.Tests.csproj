@@ -10,8 +10,9 @@
     <PackageReference Include="xunit.v3" Version="[4.0.4]" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="[10.0.0]" />
     <Using Include="Xunit" />
-    <!-- ssh-link is for the .NET Framework, so its rule is tested as a source. -->
+    <!-- ssh-link and the starter are for the .NET Framework, so their rules are tested as a source. -->
     <Compile Include="../Link/CommandLine.cs" Link="LinkCommandLine.cs" />
+    <Compile Include="../Starter/Waiting.cs" Link="StarterWaiting.cs" />
     <ProjectReference Include="../Core/SshManager.Core.csproj" />
     <!-- GuardTests start it as a program of its own. -->
     <ProjectReference Include="../CommandLine/sshm.csproj" />

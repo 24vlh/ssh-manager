@@ -51,7 +51,10 @@ public interface IComputer
     Task<Stream?> WindowsAgent(CancellationToken stop);
 
     /// <summary>The app starts when the person signs in, without its window.</summary>
-    void StartWithWindows(bool starts);
+    /// <param name="waits">A starter on this PC waits for the drive of the app. On a drive that is always there it isn't needed and goes.</param>
+    void StartWithWindows(bool starts, bool waits = false);
+    /// <summary>The drive on which the app itself lies, for example "E:".</summary>
+    (string Name, DriveKind Kind) AppDrive { get; }
     /// <summary>Open a page in the browser of the person.</summary>
     void Browse(string address);
     /// <summary>Open a terminal in which ssh runs with these words.</summary>
@@ -66,7 +69,12 @@ public interface IComputer
 
     /// <summary>The drive of this path goes away again, for example a USB stick.</summary>
     bool GoesAway(string path);
+    /// <summary>The drive of this path when it is away or locked now, for example "E:". Otherwise null.</summary>
+    string? Away(string path);
 }
+
+/// <summary>Whether a drive is there when somebody signs in.</summary>
+public enum DriveKind { Fixed, Removable, Network, BitLocker }
 
 /// <param name="Id">Another one after somebody removed this Linux and installed it again under the same name.</param>
 public sealed record LinuxHere(string Name, string Id);

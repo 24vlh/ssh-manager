@@ -459,6 +459,45 @@ public sealed class PcJobTests : DeskTest
     }
 
     [Fact]
+    public async Task The_starter_is_kept_only_while_the_app_starts_with_Windows()
+    {
+        var desk = await Opened();
+        Assert.Null(await desk.DriveAtSignIn());
+        Pc.AppDrive = ("E:", DriveKind.Removable);
+        Assert.Equal(("E:", DriveKind.Removable), await desk.DriveAtSignIn());
+        await desk.Change(desk.Now.Pc with { StartsWithWindows = true, WaitsForDrive = true });
+        Assert.True(Pc.Starts && Pc.Waits);
+        // The next start writes it anew, because the drive may have another letter.
+        await desk.DisposeAsync();
+        Pc.StartWithWindows(false);
+        desk = Start();
+        await desk.Settled;
+        Assert.True(Pc.Starts && Pc.Waits);
+        await desk.Change(desk.Now.Pc with { StartsWithWindows = false, WaitsForDrive = false });
+        Assert.False(Pc.Starts || Pc.Waits);
+    }
+
+    [Fact]
+    public async Task A_locked_vault_says_which_drive_is_away_and_goes_on_when_it_comes()
+    {
+        var desk = await Opened();
+        string stick = Directory.CreateDirectory(Pc.Stick).FullName, there = Path.Combine(stick, "On a stick.jsyvault"), aside = stick + "-aside";
+        desk.Lock();
+        await desk.Settled;
+        File.Copy(desk.Now.Vault!.Path, there);
+        desk.Choose(there);
+        await desk.Settled;
+        Assert.Equal((VaultFile.Fine, ""), (desk.Now.Vault!.File, desk.Now.Vault.Away));
+        Directory.Move(stick, aside);
+        desk.Tick();
+        Assert.Equal((VaultFile.Missing, "E:"), (desk.Now.Vault!.File, desk.Now.Vault.Away));
+        Directory.Move(aside, stick);
+        desk.Tick();
+        Assert.Equal((VaultFile.Fine, ""), (desk.Now.Vault!.File, desk.Now.Vault.Away));
+        Assert.True(await desk.Open(Typed()));
+    }
+
+    [Fact]
     public async Task A_folder_changes_between_SSH_and_HTTPS_and_nothing_else_in_it_does()
     {
         string At(string name, params (string Remote, string Address)[] remotes)

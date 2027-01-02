@@ -216,11 +216,11 @@ public sealed class MainWindow : AppShell
         if (now.IsOpen) isAside = false;
         bool isBeside = isAside && walked is null;
         SetPages(isBeside);
-        string next = isBeside ? "" : walked is not null ? "walked" : now.Unread.Length > 0 && now.Vault is null ? "unread" : now.Vault is null ? "none" : now.Vault.File is VaultFile.Missing or VaultFile.Damaged ? "lost" : now.IsOpen ? "" : "locked " + now.Vault.Path;
+        string next = isBeside ? "" : walked is not null ? "walked" : now.Unread.Length > 0 && now.Vault is null ? "unread" : now.Vault is null ? "none" : now.Vault.Away.Length > 0 ? "away " + now.Vault.Path : now.Vault.File is VaultFile.Missing or VaultFile.Damaged ? "lost" : now.IsOpen ? "" : "locked " + now.Vault.Path;
         if (next != front || next.Length == 0)
         {
             front = next;
-            Front = walked ?? (next.Length == 0 ? null : next == "unread" ? StartPages.Unread(this) : now.Vault is null ? StartPages.Welcome(this) : next == "lost" ? StartPages.Lost(this) : StartPages.Locked(this));
+            Front = walked ?? (next.Length == 0 ? null : next == "unread" ? StartPages.Unread(this) : now.Vault is null ? StartPages.Welcome(this) : now.Vault.Away.Length > 0 ? StartPages.Away(this) : next == "lost" ? StartPages.Lost(this) : StartPages.Locked(this));
         }
         Servers.Fill();
         Keys.Fill();

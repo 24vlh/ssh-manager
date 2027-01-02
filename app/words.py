@@ -76,7 +76,7 @@ def used():
 
 
 # These have several words and nobody reads them in the window: a command, the name of a file, a word for the search and what only the author can meet.
-NO_SENTENCE = {"A trial of SSH Manager", "The Romanian words are missing.", "old settings", "same drive", "in backup ", "key files", "SSH Manager"}
+NO_SENTENCE = {"A trial of SSH Manager", "The Romanian words are missing.", "old settings", "same drive", "in backup ", "key files", "SSH Manager", "JSY SSH Manager", "SSH Manager starter.exe"}
 COMMAND = re.compile(r"^(git|ssh|sudo|printf|wsl|exec|cd|test|if|for|umask|stat|export|unset|command|rm|mkdir|set) |[{};=<>$\\\n]|^-")
 
 

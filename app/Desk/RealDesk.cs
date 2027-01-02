@@ -27,6 +27,8 @@ public sealed partial class RealDesk : IDesk, IAgentOwner, IAsyncDisposable
     // It ends when this vault is not the open one any more, and with it every question that only makes sense then. A move to another place ends nothing.
     private CancellationTokenSource unlocked = new();
     private VaultFile lies;
+    /// <summary>The drive of the vault, while it is away.</summary>
+    private string away = "";
     private bool isFromBefore;
     // Why ssh and Git, or a Linux, don't have what they should have. Each part clears only its own words.
     // What went wrong, and not its words, because the person can choose another language meanwhile.
@@ -53,7 +55,7 @@ public sealed partial class RealDesk : IDesk, IAgentOwner, IAsyncDisposable
         if (State.StartsWithWindows) Later(() =>
         {
             // The switch shows what is true.
-            try { pc.StartWithWindows(true); }
+            try { pc.StartWithWindows(true, State.WaitsForDrive); }
             catch (Problem) { Note(state => state with { StartsWithWindows = false }); Show(); }
             return Task.CompletedTask;
         });
@@ -240,7 +242,7 @@ public sealed partial class RealDesk : IDesk, IAgentOwner, IAsyncDisposable
             var made = new LinuxNow(name, state.Linux.Contains(name)) { Way = state.WayOf(name), Minutes = state.LinuxMinutes.GetValueOrDefault(name), Files = state.LinuxFiles.GetValueOrDefault(name)?.Count ?? 0 };
             return state.LinuxNeeds.GetValueOrDefault(name) is not LinuxNeeds.Nothing and var needs ? made with { WhyNot = Sentences.Of(needs, made.Shown), Needs = needs } : made;
         });
-        var shown = new PcNow(state.Windows, state.Git, NameOf(entries, Here.SignsWith), [.. linux], state.LockAfter, state.StartsWithWindows) { HasGit = pc.Git is not null, LocksWithWindows = state.LocksWithWindows, StartsWhenNeeded = state.StartsWhenNeeded };
+        var shown = new PcNow(state.Windows, state.Git, NameOf(entries, Here.SignsWith), [.. linux], state.LockAfter, state.StartsWithWindows) { HasGit = pc.Git is not null, LocksWithWindows = state.LocksWithWindows, StartsWhenNeeded = state.StartsWhenNeeded, WaitsForDrive = state.WaitsForDrive };
         string trouble = Said(settingsTrouble ?? linuxTrouble);
         var made = state.Vault.Length == 0 ? Desk.Empty with { Pc = shown }
             : open is not null ? new Desk(MakeVault(open), true, shown, MakePlaces(entries), MakeKeys(open, entries), Here.Left) { Silenced = silenced?.Who.Words ?? "", Tunnels = MakeTunnels() }
@@ -301,7 +303,17 @@ public sealed partial class RealDesk : IDesk, IAgentOwner, IAsyncDisposable
             bool isMinute = ++ticks % 12 == 0;
             // Another program may have held the settings only for a moment.
             if (isMinute && settingsTrouble is not null) Later(Apply, said => Tell(ref settingsTrouble, said));
-            if (vault is not { } open) return;
+            if (vault is not { } open)
+            {
+                // The page waits for a stick or for somebody who unlocks the drive, and it goes on by itself. It also says so when the drive goes.
+                string path = State.Vault;
+                if (path.Length > 0 && ((pc.Away(path) ?? "") != away || lies == VaultFile.Missing && File.Exists(path)))
+                {
+                    LookOutside();
+                    Show();
+                }
+                return;
+            }
             if (isMinute)
             {
                 // One that starts with its Linux runs by then, and somebody has to keep that Linux running.

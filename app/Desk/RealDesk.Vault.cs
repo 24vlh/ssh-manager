@@ -199,13 +199,14 @@ public sealed partial class RealDesk
                 // The engine opens what an interrupted save left beside it.
                 if (problem.Reason != Reason.MadeByNewerVersion && !File.Exists(path + ".new") && !File.Exists(path + ".previous")) there = problem.Reason is Reason.Missing or Reason.CannotRead ? VaultFile.Missing : VaultFile.Damaged;
             }
+        string gone = path.Length > 0 ? pc.Away(path) ?? "" : "";
         lock (turn)
         {
             if (vault is not null || State.Vault != path) return;
             if (its != id) (names, copies) = (null, new([], [], [], false, null));
             // The settings of this PC may have been read only now.
             names ??= PublicPart.Read(State.Vaults.GetValueOrDefault(its)?.Public ?? "");
-            (outside, lies, id) = (code, there, its);
+            (outside, lies, id, away) = (code, there, its, gone);
         }
     }
 
@@ -714,7 +715,7 @@ public sealed partial class RealDesk
         return new(SshManager.Backups.Read(path)?.Name ?? Path.GetFileNameWithoutExtension(path), path, open?.Data.PasswordSince.LocalDateTime ?? default, code is { } known ? (known.Number, known.At.LocalDateTime) : null,
             open is null ? [] : [.. open.Entries.Where(entry => entry.Current.Key?.Passphrase is not null).Select(entry => entry.Current.Key!.Name).Order(StringComparer.CurrentCultureIgnoreCase)], backup)
         {
-            File = lies, IsFromBefore = isFromBefore, WhyLocked = open is null ? lockedFor switch
+            File = lies, Away = open is null && lies == VaultFile.Missing ? away : "", IsFromBefore = isFromBefore, WhyLocked = open is null ? lockedFor switch
             {
                 null => "",
                 Reason.OtherVault => T("Another vault lies in this place now, so we locked yours."),

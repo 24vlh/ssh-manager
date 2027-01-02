@@ -32,5 +32,8 @@
     <!-- A small program of its own for Git and Linux. It lies in App, and it is the same for every processor. -->
     <ProjectReference Include="../../engine/Link/SshManager.Link.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishReadyToRun"
                       OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <!-- It waits on the PC for the drive on which the app lies. The app copies it there when the person wants that. -->
+    <ProjectReference Include="../../engine/Starter/SshManager.Starter.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishReadyToRun"
+                      OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 </Project>

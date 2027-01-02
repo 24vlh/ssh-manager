@@ -153,7 +153,9 @@ internal sealed class TestComputer : IComputer
     }
 
     public bool Starts { get; private set; }
-    public void StartWithWindows(bool starts) => Starts = starts;
+    public bool Waits { get; private set; }
+    public void StartWithWindows(bool starts, bool waits = false) => (Starts, Waits) = (starts, starts && waits);
+    public (string Name, DriveKind Kind) AppDrive { get; set; } = ("C:", DriveKind.Fixed);
     public ConcurrentQueue<string> Browsed { get; } = [];
     public void Browse(string address) => Browsed.Enqueue(address);
     public ConcurrentQueue<string[]> Terminals { get; } = [];
@@ -164,6 +166,7 @@ internal sealed class TestComputer : IComputer
     public event Action? Locked;
     public void LockWindows() => Locked?.Invoke();
     public string Stick => Path.Combine(folder, "stick");
+    public string? Away(string path) => GoesAway(path) && !Directory.Exists(Stick) ? "E:" : null;
     public bool GoesAway(string path) => path.StartsWith(Stick, StringComparison.Ordinal);
 
     // ---- What a person does in a terminal

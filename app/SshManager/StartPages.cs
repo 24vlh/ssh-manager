@@ -97,7 +97,7 @@ internal static class StartPages
                     var pc = window.Desk.Now.Pc;
                     // The keys are in the vault from here on, also when something of this is refused.
                     window.Walk(null);
-                    await window.Desk.Change(pc with { Windows = true, Git = pc.HasGit, StartsWithWindows = ready.IsChecked == true });
+                    await SettingsPanel.Begin(window, pc with { Windows = true, Git = pc.HasGit }, ready.IsChecked == true);
                     return null;
                 }).Button(Look.Main),
                 new Command(T("Start with an empty vault"), () => Empty(window)).Button())));
@@ -201,14 +201,34 @@ internal static class StartPages
                     // From here on the vault lies where it should, so this page would only ask for the same again.
                     window.Walk(null);
                     if (here.IsChecked == true) window.Tell(Outcome.Verified, T("It lies in {0}. The file on {1} is your backup.", place.Value, drive), title: T("Your vault is on this PC now"));
-                    await window.Desk.Change(now.Pc with
+                    await SettingsPanel.Begin(window, now.Pc with
                     {
-                        Windows = windows.IsChecked == true, Git = git.IsChecked == true, StartsWithWindows = starts.IsChecked == true, Linux = [.. now.Pc.Linux.Select(one => one with { IsOn = wanted.Contains(one.Name), Way = LinuxWay.App })]
-                    });
+                        Windows = windows.IsChecked == true, Git = git.IsChecked == true, Linux = [.. now.Pc.Linux.Select(one => one with { IsOn = wanted.Contains(one.Name), Way = LinuxWay.App })]
+                    }, starts.IsChecked == true);
                     if (window.Desk.Now.Pc.Linux.FirstOrDefault(one => one.Needs != LinuxNeeds.Nothing && wanted.Contains(one.Name)) is { } not) window.Open(LinuxPanels.No(window, not));
                 }).Button(Look.Main),
                 new Command(T("Only look into the vault"), () => { window.Desk.Leave(OnlyLooks(now.Vault)); window.Walk(null); }).Button())));
     }
+
+    /// <summary>The app runs, and the drive with the vault is away or locked. The desk looks for it, and then the page of the password takes this place.</summary>
+    public static UIElement Away(MainWindow window)
+    {
+        var vault = window.Desk.Now.Vault!;
+        return new TaskPage(new Stack(
+            new PageTitle(T("Drive {0} isn't there yet", vault.Away), T("Your vault {0} lies on it.", vault.Name)),
+            new Notice { IsRunning = true, Message = T("We look every few seconds. When the drive is there, you can type your password.") },
+            new PanelLine("usbDrive", T("Is it a stick or an outside drive?"), T("Plug it in.")),
+            new PanelLine("lock", T("Is it locked by BitLocker?"), T("Unlock it in Explorer with a press on the drive.")),
+            new Cluster(new Command(T("Open a vault or a backup…"), window.ChooseVault, "vaultOpen").Button()),
+            Say.Way("help", T("If the drive doesn't come back"), vault.Backup is null ? T("Create a new vault or look at key files") : T("Your backup, a new vault or key files"), () => window.Walk(Instead(window, vault)))));
+    }
+
+    private static UIElement Instead(MainWindow window, VaultNow vault) => new TaskPage(new Stack(
+        new PageTitle(T("If the drive doesn't come back"), vault.Path),
+        vault.Backup is { } backup ? Say.Way("backup", T("Open the backup from {0}", Lang.When(backup.At)), T("In {0}. What you changed after it is missing.", backup.Folder), () => { window.Walk(null); window.Desk.Choose(backup.Folder); }) : null!,
+        Say.Way("add", T("Create a new vault…"), NewKeys, () => window.Walk(New(window))),
+        OnlyFiles(window),
+        new Cluster(Back(window))));
 
     public static UIElement Lost(MainWindow window)
     {

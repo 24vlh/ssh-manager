@@ -7,6 +7,7 @@
   <Folder Name="/engine/">
     <Project Path="engine/Core/SshManager.Core.csproj" />
     <Project Path="engine/Link/SshManager.Link.csproj" />
+    <Project Path="engine/Starter/SshManager.Starter.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="app/SshManager.Tests/SshManager.Tests.csproj" />

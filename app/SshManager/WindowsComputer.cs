@@ -169,15 +169,94 @@ public sealed partial class WindowsComputer : IComputer, IDisposable
 
     // ---- What the person sees
 
-    public void StartWithWindows(bool starts)
+    public void StartWithWindows(bool starts, bool waits = false)
     {
         try
         {
-            using var key = Registry.CurrentUser.CreateSubKey(Run);
-            if (starts) key.SetValue(Us, $"\"{Environment.ProcessPath}\" {AtSignIn}");
-            else key.DeleteValue(Us, false);
+            string? starter = starts && waits && AppDrive.Kind != DriveKind.Fixed ? KeepStarter() : null;
+            using (var key = Registry.CurrentUser.CreateSubKey(Run))
+                if (starter is not null) key.SetValue(Us, $"\"{starter}\"");
+                else if (starts) key.SetValue(Us, $"\"{Environment.ProcessPath}\" {AtSignIn}");
+                else key.DeleteValue(Us, false);
+            if (starter is null) DropStarter();
         }
         catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException) { throw new Problem(Reason.CannotWrite, Sentences.StartList, error); }
+    }
+
+    // ---- The starter that waits on this PC for the drive of the app
+
+    private static readonly string StarterFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JSY SSH Manager"), Starter = Path.Combine(StarterFolder, "SSH Manager starter.exe"), StarterNote = Path.Combine(StarterFolder, "start");
+
+    /// <returns>The path for the list of Windows.</returns>
+    private static string KeepStarter()
+    {
+        string app = Environment.ProcessPath!, root = Path.GetPathRoot(app)!;
+        // Without the number of the drive the starter couldn't tell it from another one under the same letter.
+        if (!GetVolumeInformation(root, null, 0, out uint number, 0, 0, null, 0)) throw new IOException($"The drive {root} has no number.");
+        Directory.CreateDirectory(StarterFolder);
+        byte[] ours = File.ReadAllBytes(Path.Combine(AppData.AppFolder, "starter.exe"));
+        // It may run at this moment, and the same file needs no second writing.
+        if (!File.Exists(Starter) || !File.ReadAllBytes(Starter).AsSpan().SequenceEqual(ours)) File.WriteAllBytes(Starter, ours);
+        File.WriteAllLines(StarterNote, [app, number.ToString("X8", System.Globalization.CultureInfo.InvariantCulture), T("SSH Manager waits for its drive"), T("Stop waiting"), T("Don't wait at the sign-in any more")]);
+        return Starter;
+    }
+
+    /// <summary>Only our two files go. A starter that still waits sees that its file is gone and ends by itself.</summary>
+    private static void DropStarter()
+    {
+        if (!Directory.Exists(StarterFolder)) return;
+        File.Delete(StarterNote);
+        for (int again = 0; ; again++)
+            try
+            {
+                File.Delete(Starter);
+                break;
+            }
+            // It looks every two seconds. What is left starts nothing without its file, and the next time takes it away.
+            catch (UnauthorizedAccessException) when (again < 12) { Thread.Sleep(250); }
+            catch (UnauthorizedAccessException) { return; }
+        if (!Directory.EnumerateFileSystemEntries(StarterFolder).Any()) Directory.Delete(StarterFolder);
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetVolumeInformation(string root, string? name, int nameSize, out uint number, nint longest, nint flags, string? system, int systemSize);
+
+    private (string Name, DriveKind Kind)? appDrive;
+    public (string Name, DriveKind Kind) AppDrive => appDrive ??= DriveOf(Environment.ProcessPath!);
+
+    private static (string Name, DriveKind Kind) DriveOf(string path)
+    {
+        string root = Path.GetPathRoot(Path.GetFullPath(path))!, name = root.TrimEnd('\\');
+        if (root.StartsWith(@"\\", StringComparison.Ordinal)) return (name, DriveKind.Network);
+        try
+        {
+            if (new DriveInfo(root).DriveType is var type and not DriveType.Fixed) return (name, type == DriveType.Network ? DriveKind.Network : type is DriveType.Removable or DriveType.CDRom ? DriveKind.Removable : DriveKind.Fixed);
+        }
+        catch (Exception error) when (error is ArgumentException or IOException) { return (name, DriveKind.Fixed); }
+        // The drive of Windows is open before anybody can sign in.
+        return (name, !root.Equals(Path.GetPathRoot(System32), StringComparison.OrdinalIgnoreCase) && HasBitLocker(root) ? DriveKind.BitLocker : DriveKind.Fixed);
+    }
+
+    /// <summary>Only the shell of Windows says this to an account without the rights of an administrator.</summary>
+    private static bool HasBitLocker(string root)
+    {
+        object? shell = null;
+        try
+        {
+            if (Type.GetTypeFromProgID("Shell.Application") is not { } kind || (shell = Activator.CreateInstance(kind)) is null) return false;
+            dynamic? folder = ((dynamic)shell).NameSpace(root);
+            // 2 is off, and nothing at all means that this Windows has no BitLocker.
+            return folder?.Self.ExtendedProperty("System.Volume.BitLockerProtection") is int state && state is not (0 or 2);
+        }
+        catch (Exception error) when (error is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or InvalidCastException or PlatformNotSupportedException) { return false; }
+        finally { if (shell is not null) Marshal.FinalReleaseComObject(shell); }
+    }
+
+    public string? Away(string path)
+    {
+        try { return Path.GetPathRoot(Path.GetFullPath(path)) is { Length: > 0 } root && !Directory.Exists(root) ? root.TrimEnd('\\') : null; }
+        catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException) { return null; }
     }
 
     public void Browse(string address)

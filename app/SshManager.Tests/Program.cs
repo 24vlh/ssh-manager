@@ -243,6 +243,22 @@ internal static class Program
         Add("LockedWhy", screen => Show(screen, Invented.PasswordChanged));
         Add("NewPc", screen => Walk(screen, Invented.OtherPc with { IsOpen = true }, StartPages.NewPc));
         Add("VaultHere", screen => { Walk(screen, Invented.OtherPc with { IsOpen = true }, StartPages.NewPc); screen.Press(T("Use them here")); screen.Wait(300); });
+        Add("DriveAway", screen => Show(screen, Invented.Locked with { Vault = Invented.Locked.Vault! with { File = VaultFile.Missing, Away = "E:", Path = @"E:\Keys\Mira's keys.jsyvault" } }));
+        Add("DriveGone", screen =>
+        {
+            Show(screen, Invented.Locked with { Vault = Invented.Locked.Vault! with { File = VaultFile.Missing, Away = "E:", Path = @"E:\Keys\Mira's keys.jsyvault" } });
+            screen.Press(T("If the drive doesn't come back"));
+            screen.Wait(300);
+        });
+        Add("DriveStarter", screen =>
+        {
+            Show(screen, Invented.Usual with { Pc = Invented.Usual.Pc with { StartsWithWindows = false } });
+            Reached.Behind(Of(screen).Desk).Drive = ("E:", DriveKind.Removable);
+            screen.Press(T("Settings"));
+            screen.Wait(300);
+            Parts<System.Windows.Controls.CheckBox>(screen.Window).First(box => System.Windows.Automation.AutomationProperties.GetName(box) == T("Be ready when I sign in to Windows")).IsChecked = true;
+            screen.Wait(300);
+        });
         Add("VaultLost", screen => Show(screen, Invented.Of(VaultFile.Missing)));
         Add("VaultDamaged", screen => Show(screen, Invented.Of(VaultFile.Damaged)));
 

@@ -22,7 +22,7 @@ there = sorted(entry.name for entry in build.iterdir())
 if there != ["App", "Data", program + ".exe"]: sys.exit("The build has to hold App, Data and the program. It has " + ", ".join(there) + ".")
 if any((build / "Data").iterdir()): sys.exit("Data is not empty in the build")
 names = sorted(file.relative_to(build).as_posix() for file in build.rglob("*") if file.is_file())
-for needed in ("App/ssh-link.exe", "App/sshm.exe"):
+for needed in ("App/ssh-link.exe", "App/starter.exe", "App/sshm.exe"):
     if needed not in names: sys.exit(f"{needed} is missing in the build")
 # The parts of both programs, from the lists that .NET made for them, and .NET itself by the names of its folders.
 used = {}

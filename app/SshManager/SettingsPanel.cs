@@ -22,6 +22,46 @@ internal static class SettingsPanel
 
     /// <summary>Show the lines of one switch, and wait for the person.</summary>
     /// <returns>Whether they may be written.</returns>
+    /// <summary>The app is to start with Windows, and its drive may not be there yet.</summary>
+    /// <returns>Whether a starter waits on this PC, or null without an answer.</returns>
+    private static async Task<bool?> KeepsStarter(MainWindow window, (string Name, DriveKind Kind) drive)
+    {
+        var panel = new SidePanel
+        {
+            Title = T("Be ready when I sign in to Windows"), Detail = T("SSH Manager lies on drive {0}", drive.Name), HelpSubject = "settings", Previous = window.Panel,
+            Body = new Stack(
+                new Notice
+                {
+                    Outcome = Outcome.Warning, Title = T("The drive may be missing at sign-in"),
+                    Message = drive.Kind switch
+                    {
+                        DriveKind.BitLocker => T("{0} is protected with BitLocker. While it's locked, Windows can't start SSH Manager, and it doesn't tell you.", drive.Name),
+                        DriveKind.Network => T("{0} is in the network. Without it, Windows can't start SSH Manager, and it doesn't tell you.", drive.Name),
+                        _ => T("{0} is a removable drive. Without it, Windows can't start SSH Manager, and it doesn't tell you.", drive.Name)
+                    }
+                },
+                Words.Section(T("A small starter on this PC solves it")),
+                new PanelLine("activity", T("It starts with Windows"), T("It shows a sign beside the clock and waits for the drive.")),
+                new PanelLine("unlock", T("When the drive is there, SSH Manager starts"), T("Then it asks for the password of your vault as usual.")),
+                new PanelLine("shield", T("It holds no keys and no password"), T("It lies in your account and goes away when you switch this off.")),
+                drive.Kind == DriveKind.BitLocker ? null! : Words.Small(T("The same helps with a drive that BitLocker still keeps locked after you sign in.")))
+        };
+        var answer = new TaskCompletionSource<bool?>();
+        panel.Closed += (_, _) => answer.TrySetResult(null);
+        Command With(string words, bool waits) => new(words, () => { answer.TrySetResult(waits); window.ClosePanel(); });
+        panel.SetCommands(With(T("Start without it"), false), With(T("Keep a starter on this PC"), true));
+        return window.Open(panel) ? await answer.Task : null;
+    }
+
+    /// <summary>The same choice on a page of the first start. There the app goes on without the sign-in when nobody answers.</summary>
+    /// <param name="pc">Everything else that was chosen there.</param>
+    public static async Task Begin(MainWindow window, PcNow pc, bool startsWithWindows)
+    {
+        var drive = startsWithWindows ? await window.Desk.DriveAtSignIn() : null;
+        await window.Desk.Change(pc with { StartsWithWindows = startsWithWindows && drive is null, WaitsForDrive = false });
+        if (drive is { } its && await KeepsStarter(window, its) is { } waits) await window.Desk.Change(window.Desk.Now.Pc with { StartsWithWindows = true, WaitsForDrive = waits });
+    }
+
     private static async Task<bool> MayWrite(MainWindow window, string question, PcLines lines)
     {
         var parts = new Stack();
@@ -111,7 +151,13 @@ internal static class SettingsPanel
                     SettingLine.Switch("lock", T("Together with Windows"), T("Also when the PC goes to sleep"), () => wanted.LocksWithWindows, value => Set(pc => pc with { LocksWithWindows = value }), true),
                     SettingLine.Choose("runHistory", T("After a time without me"), T("Nobody has touched the keyboard or the mouse"), () => wanted.LockAfter, value => Set(pc => pc with { LockAfter = value }), PcNow.UsualTime,
                         [.. Times.Append(wanted.LockAfter).Distinct().Order().OrderBy(time => time <= 0).Select(time => (time, time <= 0 ? T("Never") : time == 60 ? T("1 hour") : Count("{0} minute", "{0} minutes", time)))]),
-                    SettingLine.Switch("activity", T("Be ready when I sign in to Windows"), T("It waits beside the clock and asks for the password when a key is needed"), () => wanted.StartsWithWindows, value => Set(pc => pc with { StartsWithWindows = value }), true),
+                    SettingLine.Switch("activity", T("Be ready when I sign in to Windows"), T("It waits beside the clock and asks for the password when a key is needed"), () => wanted.StartsWithWindows, async value =>
+                    {
+                        var drive = value ? await desk.DriveAtSignIn() : null;
+                        // Closed without an answer, the switch goes back.
+                        bool waits = drive is { } its && (await KeepsStarter(window, its) ?? throw new OperationCanceledException());
+                        Set(pc => pc with { StartsWithWindows = value, WaitsForDrive = waits });
+                    }, true),
                     SettingLine.Switch("key", T("Start when a key is needed"), T("When Git or a Linux asks while SSH Manager is closed"), () => wanted.StartsWhenNeeded, value => Set(pc => pc with { StartsWhenNeeded = value }), true))
                 .AddAppearance(SettingsPage.Compact(app))
                 .Add(T("This app"), SettingsPage.Kept(app), SettingsPage.About(app))

@@ -17,6 +17,8 @@ Cu **Niciodată** și fără primul comutator seiful rămâne deschis până îl
 
 SSH Manager așteaptă lângă ceas și cere parola când un program are nevoie de o cheie.
 
+Dacă SSH Manager se află pe o unitate amovibilă, în rețea sau pe o unitate cu BitLocker, unitatea poate lipsi la conectare. Atunci poți alege **Păstrează-l pe acest PC**. Acest mic program pornește odată cu Windows, așteaptă lângă ceas exact această unitate și pornește SSH Manager de pe ea. Nimic de pe alt stick nu pornește. Nu păstrează chei sau parole și dispare când oprești comutatorul. Dacă unitatea nu se mai întoarce, apasă semnul cu butonul drept al mausului și alege **Nu mai aștepta la conectare**.
+
 ## Să pornească atunci când este nevoie de o cheie
 
 Când SSH Manager este închis, iar Git sau un Linux conectat are nevoie de o cheie, pornește singur. Fereastra lui nu apare, ci doar întrebarea despre parola seifului. Fără răspuns nimeni nu primește o cheie. Pentru asta Git ajunge la ssh printr-un mic ajutor al lui SSH Manager. Un ssh pe care îl scrii într-un terminal Windows nu pornește nimic. Cu comutatorul oprit nu se pornește nimic, iar Git folosește direct ssh.

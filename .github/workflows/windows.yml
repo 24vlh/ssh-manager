@@ -33,7 +33,7 @@ jobs:
       RUNTIME: ${{ matrix.runtime }}
       PROGRAM: SSH Manager.exe
       # Programs in the ZIP that are the same for every processor, with commas between them.
-      ANY_PROCESSOR: App/ssh-link.exe
+      ANY_PROCESSOR: App/ssh-link.exe,App/starter.exe
       # The run fails above this limit. The size is that of the unpacked ZIP. ARM64 has its own, because the .NET for it is larger.
       MAX_SIZE_MB: ${{ matrix.runtime == 'win-arm64' && 215 || 200 }}
     name: Build ${{ matrix.runtime }}

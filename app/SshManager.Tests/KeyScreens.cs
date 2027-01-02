@@ -320,6 +320,34 @@ internal static class KeyScreens
             _ = GitPanels.AddFolder(main, site, @"D:\Code\new", panel, () => Task.CompletedTask);
             window.Until(() => Panel(window)?.Title == @"D:\Code\new" && Says(window, "The address now holds a login"), "An address with a password was not named.");
         }),
+        ("The app on a removable drive starts with Windows only after the person has chosen how", () =>
+        {
+            using var window = new TestWindow(make(Invented.Usual with { Pc = Invented.Usual.Pc with { StartsWithWindows = false } }, default));
+            var main = (MainWindow)window.Window;
+            Reached.Behind(main.Desk).Drive = ("E:", DriveKind.BitLocker);
+            window.Invoke("Settings");
+            window.Toggle("Be ready when I sign in to Windows");
+            window.Until(() => Says(window, "is protected with BitLocker"), "Nothing says that the drive can be missing.");
+            main.ClosePanel();
+            window.Render();
+            Check(!main.Desk.Now.Pc.StartsWithWindows, "It starts with Windows without an answer.");
+            if (Panel(window) is null) window.Invoke("Settings");
+            window.Toggle("Be ready when I sign in to Windows");
+            window.Until(() => Says(window, "is protected with BitLocker"), "The second time nothing asks.");
+            window.Invoke("Keep a starter on this PC");
+            window.Until(() => main.Desk.Now.Pc is { StartsWithWindows: true, WaitsForDrive: true }, "The starter was not kept.");
+            if (Panel(window) is null) window.Invoke("Settings");
+            window.Toggle("Be ready when I sign in to Windows");
+            window.Until(() => main.Desk.Now.Pc is { StartsWithWindows: false, WaitsForDrive: false }, "The starter stays after the switch.");
+        }),
+        ("The page for a missing drive goes on by itself", () =>
+        {
+            using var window = new TestWindow(make(Invented.Locked with { Vault = Invented.Locked.Vault! with { File = VaultFile.Missing, Away = "E:" } }, default));
+            var main = (MainWindow)window.Window;
+            window.Until(() => Says(window, "isn't there yet"), "Nothing names the drive.");
+            Reached.Behind(main.Desk).Show(Invented.Locked);
+            window.Until(() => !Says(window, "isn't there yet") && Parts<SecretField>(window.Window).Any(field => field.IsVisible), "The password isn't asked when the drive is there.");
+        }),
         ("A switch writes only after the person has seen its lines", () =>
         {
             using var window = new TestWindow(make(Invented.Usual with { Pc = Invented.Usual.Pc with { Git = false } }, default));

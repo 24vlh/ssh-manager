@@ -14,4 +14,4 @@ build publish app/Program -c Release -r "$runtime" -o "artifacts/app.new/$runtim
 build publish engine/CommandLine -c Release -r "$runtime" -o "artifacts/app.new/sshm-$runtime"
 cp "artifacts/app.new/sshm-$runtime/sshm.exe" "artifacts/app.new/$runtime/App/"; rm -rf "artifacts/app.new/sshm-$runtime"
 rm -rf "artifacts/app/$runtime"; mkdir -p artifacts/app; mv "artifacts/app.new/$runtime" "artifacts/app/$runtime"
-echo "built with JSY Desktop $JsyDesktop $(head -1 artifacts/jsy/sha256.txt | cut -c1-16)"; (cd "artifacts/app/$runtime"; sha256sum "SSH Manager.exe" App/ssh-link.exe App/sshm.exe)
+echo "built with JSY Desktop $JsyDesktop $(head -1 artifacts/jsy/sha256.txt | cut -c1-16)"; (cd "artifacts/app/$runtime"; sha256sum "SSH Manager.exe" App/ssh-link.exe App/starter.exe App/sshm.exe)

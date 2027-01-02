@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- For the .NET Framework that is a part of Windows. Only this file lies on the PC while the app and its .NET are on the drive that is away. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>starter</AssemblyName>
+    <AssemblyTitle>SSH Manager starter</AssemblyTitle>
+    <RootNamespace>SshManager.Starter</RootNamespace>
+    <TargetFramework>net48</TargetFramework>
+    <RuntimeIdentifiers></RuntimeIdentifiers>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- One file for every processor. -->
+    <ApplicationIcon>../../app/SshManager/App.ico</ApplicationIcon>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <DebugType>none</DebugType>
+    <!-- One file, without a configuration beside it. -->
+    <AppConfig></AppConfig>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <GenerateBindingRedirectsOutputType>false</GenerateBindingRedirectsOutputType>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <NoWarn>$(NoWarn);CA1416;CA1304;CA2007;CA1835</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="[1.0.3]" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

@@ -281,6 +281,10 @@ internal sealed partial class Invented : IDesk
 
     /// <summary>The names of the places whose lines were asked for.</summary>
     public List<string> Shown { get; } = [];
+    /// <summary>The app lies on such a drive.</summary>
+    public (string Name, DriveKind Kind)? Drive { get; set; }
+    public Task<(string Name, DriveKind Kind)?> DriveAtSignIn() => Task.FromResult(Drive);
+
     public async Task<PcLines> LinesFor(string place)
     {
         await Work();

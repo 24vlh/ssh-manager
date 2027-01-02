@@ -48,12 +48,12 @@ public sealed partial class RealDesk
             var linux = before.Linux.Intersect(pc.Linux.Where(one => one.IsOn).Select(one => one.Name));
             // A login that nobody wants any more doesn't stay in the list because of what it lacked.
             var lacking = before.LinuxNeeds.RemoveRange(before.LinuxNeeds.Keys.Where(name => LinuxName.Parts(name).Login.Length > 0 && !pc.Linux.Any(one => one.IsOn && one.Name == name)));
-            bool isOther = pc.StartsWithWindows != before.StartsWithWindows;
-            if (isOther) this.pc.StartWithWindows(pc.StartsWithWindows);
-            try { Keep(state => OfVault(id, here => here with { SignsWith = signs })(state) with { Windows = pc.Windows, Git = pc.Git, LockAfter = pc.LockAfter, LocksWithWindows = pc.LocksWithWindows, StartsWithWindows = pc.StartsWithWindows, StartsWhenNeeded = pc.StartsWhenNeeded, Linux = [.. linux], LinuxNeeds = lacking }); }
+            bool isOther = pc.StartsWithWindows != before.StartsWithWindows || pc.WaitsForDrive != before.WaitsForDrive;
+            if (isOther) this.pc.StartWithWindows(pc.StartsWithWindows, pc.WaitsForDrive);
+            try { Keep(state => OfVault(id, here => here with { SignsWith = signs })(state) with { Windows = pc.Windows, Git = pc.Git, LockAfter = pc.LockAfter, LocksWithWindows = pc.LocksWithWindows, StartsWithWindows = pc.StartsWithWindows, WaitsForDrive = pc.WaitsForDrive, StartsWhenNeeded = pc.StartsWhenNeeded, Linux = [.. linux], LinuxNeeds = lacking }); }
             catch (Problem)
             {
-                if (isOther) this.pc.StartWithWindows(before.StartsWithWindows);
+                if (isOther) this.pc.StartWithWindows(before.StartsWithWindows, before.WaitsForDrive);
                 throw;
             }
             await ApplyNow().ConfigureAwait(false);
@@ -219,6 +219,9 @@ public sealed partial class RealDesk
             (folder.Signs ?? (all.Signs is null ? null : true)) is { } always ? new(always, setup.LinkCopy, setup.AllowedSigners) : null, setup.Starts is null ? null : setup.LinkCopy)))];
         return (wanted, places);
     }
+
+    /// <summary>Nothing waits for it, because the shell of Windows can take a moment to say whether BitLocker guards a drive.</summary>
+    public Task<(string Name, DriveKind Kind)?> DriveAtSignIn() => Task.Run(() => pc.AppDrive is { Kind: not DriveKind.Fixed } drive ? drive : ((string, DriveKind)?)null);
 
     public Task<PcLines> LinesFor(string place) => Do(() => Lines(place));
 
