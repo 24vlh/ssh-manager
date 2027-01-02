@@ -121,7 +121,8 @@ internal static class TunnelPanels
         return panel;
     }
 
-    public static SidePanel Details(MainWindow window, Tunnel way)
+    /// <param name="open">The panel that shows this tunnel already. It changes where it stands, so it follows also while the person uses the keyboard, and the keyboard stays in it.</param>
+    public static SidePanel Details(MainWindow window, Tunnel way, SidePanel? open = null)
     {
         var desk = window.Desk.Now;
         var server = desk.Places.FirstOrDefault(place => place.Name == way.Through && !place.IsGit);
@@ -142,7 +143,9 @@ internal static class TunnelPanels
         body.Children.Add(with);
         if (server is { Key.Length: > 0 }) body.Children.Add(new PanelLine("key", T("Opens with the key {0}", server.Key), T("It has to be ready in {0} before the tunnel can start", Runs(way))));
         body.Children.Add(new PanelLine("information", T("It keeps {0} running", Runs(way)), T("The tunnel goes on when you close this app. WSL Manager shows the same one.")));
-        var panel = new SidePanel { Title = way.Name, HelpSubject = "servers", Body = body, Status = way.Trouble.Length > 0 ? new StateLabel(T("No connection"), State.Error) : runs ? new StateLabel(T("Runs"), State.Active) : new StateLabel(T("Off"), State.Inactive) };
+        var panel = open ?? new SidePanel { HelpSubject = "servers" };
+        (panel.Title, panel.Body) = (way.Name, body);
+        panel.Status = way.Trouble.Length > 0 ? new StateLabel(T("No connection"), State.Error) : runs ? new StateLabel(T("Runs"), State.Active) : new StateLabel(T("Off"), State.Inactive);
         panel.SetCommands(new Command(T("Change…"), () => { window.Open(New(window, way.Kind, way)); }), new Command(runs ? T("Stop") : T("Start"), () => runs ? Stop(window, way) : Start(window, way)));
         return panel;
     }

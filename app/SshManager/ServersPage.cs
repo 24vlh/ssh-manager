@@ -55,7 +55,12 @@ internal sealed class ServersPage
             null!,
             new Command(T("Remove"), () => Remove(place), "delete", "Delete") { IsDanger = true }
         ]);
-        list.Chosen += place => { window.Show(place.Tunnel is { } way ? Of(way) : place.IsGit ? GitPanels.Site(window, place) : ServerPanels.Details(window, place)); };
+        list.Chosen += place =>
+        {
+            var before = seen;
+            // The arrow keys leave another open panel where it is, and that one goes on following its tunnel.
+            if (!window.Show(place.Tunnel is { } way ? Of(way) : place.IsGit ? GitPanels.Site(window, place) : ServerPanels.Details(window, place))) seen = before;
+        };
         list.Activated += place => { if (place.Tunnel is { } way) window.Open(Of(way)); else if (place.IsGit) window.Open(GitPanels.Site(window, place)); else new Command(T("Connect"), () => Go(window.Desk.Visit(place))).Run(list); };
         search.TextChanged += (_, _) => Fill();
         // The field finds and goes: Enter takes the only place that fits, or the address that was typed.
@@ -121,7 +126,11 @@ internal sealed class ServersPage
         var found = desk.Places.Concat(desk.Tunnels.Select(way => TunnelPanels.Row(desk, way))).Where(place => isOnTheWay || search.Finds(place.Name, place.Who, place.Key, place.Tunnel is not null ? "tunnel" : place.IsGit ? "git" : "server")).ToArray();
         list.SetItems(found);
         if (seen is { } open && window.Panel != open.Panel) seen = null;
-        else if (seen is { } old && desk.Tunnels.FirstOrDefault(way => way.Id == old.Way.Id) is { } now && now != old.Way) window.Show(Of(now));
+        else if (seen is { } old && desk.Tunnels.FirstOrDefault(way => way.Id == old.Way.Id) is { } now && now != old.Way)
+        {
+            TunnelPanels.Details(window, now, old.Panel);
+            seen = (old.Panel, now);
+        }
         if (search.Text.Length == 0) list.Empty = new EmptyPage("server", T("Where do you want to go?"), T("Type the address of a server above, or paste the line that begins with ssh."));
         else if (found.Length == 0 && window.Desk.Read(search.Text) is { } typed)
             list.Empty = new EmptyPage("server", typed.Who, T("This server isn't in your vault yet."), connect.Button(Look.Main));

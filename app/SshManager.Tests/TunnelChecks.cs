@@ -1,5 +1,6 @@
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Jsy.Desktop;
 using Jsy.Desktop.Testing;
 using static Jsy.Desktop.Testing.Checks;
@@ -40,6 +41,8 @@ internal static class TunnelChecks
                 // The panel follows what the tunnel does, also when nobody here did it.
                 main.Open(main.Servers.Of(desk.Now.Tunnels[0]));
                 window.Render();
+                // The keyboard was used last, and a panel that wanted to take the place of this one would stay away.
+                window.Press(Key.LeftCtrl);
                 desk.Breaks(desk.Now.Tunnels[0], "web-1 doesn't answer.");
                 window.Until(() => Parts<Notice>(Panel(window)!).Any(one => one.Title == "web-1 doesn't answer."), "The panel doesn't say that the connection is gone.");
                 window.Invoke("Stop");
