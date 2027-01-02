@@ -8,9 +8,13 @@ internal static class Sentences
     /// <summary>Why a key in a backup doesn't work. The usual words for a damaged file send the person to a backup, and that is where they already are.</summary>
     public static string InBackup(Problem problem) => problem.Reason == Reason.Damaged ? T("Its file is damaged.") : Words(problem);
 
+    /// <summary>The detail of a problem with something of Windows.</summary>
+    public const string SshOfWindows = "windows-ssh", StartList = "windows-start", ItsProgram = "its-program";
+
     private static string Words(Problem problem)
     {
-        string it = problem.Detail;
+        // What has no name of its own is put into words here and not where it failed, so it follows the language of the person.
+        string it = problem.Detail switch { SshOfWindows => T("The ssh of Windows"), StartList => T("the list of programs that start with Windows"), ItsProgram => T("The program for it"), var said => said };
         return problem.Reason switch
         {
             Reason.NotAVault => T("{0} is not a vault. Choose a file that ends with .sshvault.", it),

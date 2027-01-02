@@ -102,6 +102,21 @@ public sealed class TroubleTests : DeskTest
         finally { File.SetUnixFileMode(Stick, All); }
     }
 
+    /// <summary>What fails in Windows has a name in words. That follows the language too, and not only the sentence around it.</summary>
+    [Fact]
+    public void The_name_of_what_failed_in_Windows_is_said_in_the_language_of_now()
+    {
+        foreach (var (reason, what, name) in new[] { (Reason.Missing, Sentences.SshOfWindows, "The ssh of Windows"), (Reason.CannotWrite, Sentences.StartList, "the list of programs that start with Windows"), (Reason.CannotRead, Sentences.ItsProgram, "The program for it") })
+        {
+            Problem kept = new(reason, what);
+            IsElsewhere = false;
+            Assert.Contains(name, Sentences.Of(kept).Message, StringComparison.Ordinal);
+            IsElsewhere = true;
+            Assert.Contains("ELSEWHERE " + name, Sentences.Of(kept).Message, StringComparison.Ordinal);
+        }
+        IsElsewhere = false;
+    }
+
     [Fact]
     public async Task What_could_not_be_taken_back_is_said_and_goes_at_the_next_start()
     {

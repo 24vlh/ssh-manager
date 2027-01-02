@@ -121,7 +121,7 @@ public sealed partial class WindowsComputer : IComputer, IDisposable
         }
     }
 
-    public async Task<string> AskSsh(IReadOnlyList<string> words, CancellationToken stop) => (await Ask(Ssh ?? throw new Problem(Reason.Missing, T("The ssh of Windows")), Person, words, stop).ConfigureAwait(false)).Said;
+    public async Task<string> AskSsh(IReadOnlyList<string> words, CancellationToken stop) => (await Ask(Ssh ?? throw new Problem(Reason.Missing, Sentences.SshOfWindows), Person, words, stop).ConfigureAwait(false)).Said;
 
     public Task<(int Code, string Said)> AskGit(string folder, IReadOnlyList<string> words, CancellationToken stop) => Ask(Git ?? throw new Problem(Reason.Missing, "Git"), folder, words, stop);
 
@@ -159,7 +159,7 @@ public sealed partial class WindowsComputer : IComputer, IDisposable
             if (starts) key.SetValue(Us, $"\"{Environment.ProcessPath}\" {AtSignIn}");
             else key.DeleteValue(Us, false);
         }
-        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException) { throw new Problem(Reason.CannotWrite, T("the list of programs that start with Windows"), error); }
+        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException) { throw new Problem(Reason.CannotWrite, Sentences.StartList, error); }
     }
 
     public void Browse(string address)
@@ -171,7 +171,7 @@ public sealed partial class WindowsComputer : IComputer, IDisposable
     /// <summary>The terminal stays open after the end of ssh, so that its last words can be read.</summary>
     public void Terminal(IReadOnlyList<string> words)
     {
-        if (Ssh is not { } ssh) throw new Problem(Reason.Missing, T("The ssh of Windows"));
+        if (Ssh is not { } ssh) throw new Problem(Reason.Missing, Sentences.SshOfWindows);
         // cmd takes the outer quotes away and leaves the rest as it is. A quote or a percent sign inside would change the line, and no name or path of ours needs one.
         if (words.Any(word => word.AsSpan().ContainsAny("\"%\r\n"))) throw new Problem(Reason.NameNotAllowed, "path");
         Begin(new(Path.Combine(System32, "cmd.exe")) { Arguments = $"/k \"\"{ssh}\" {string.Join(' ', words.Select(word => $"\"{word}\""))}\"", UseShellExecute = true, WorkingDirectory = Person });
@@ -180,7 +180,7 @@ public sealed partial class WindowsComputer : IComputer, IDisposable
     private static void Begin(ProcessStartInfo what)
     {
         try { Process.Start(what)?.Dispose(); }
-        catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException) { throw new Problem(Reason.CannotRead, T("The program for it"), error); }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException) { throw new Problem(Reason.CannotRead, Sentences.ItsProgram, error); }
     }
 
     // ---- Is anybody there
