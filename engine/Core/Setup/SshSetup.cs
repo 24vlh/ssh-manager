@@ -159,7 +159,6 @@ public sealed class SshSetup(string ssh, string agent)
         string fresh = path + ".ssh-manager-new";
         // On the drive before it takes the place. After a power cut the person's own configuration would otherwise be empty.
         VaultDisk.Write(fresh, Bytes.GetBytes(text), replace: true);
-        if (File.Exists(path)) File.Replace(fresh, path, null, true);
-        else File.Move(fresh, path);
+        OneStep.Replace(fresh, path);
     }
 }

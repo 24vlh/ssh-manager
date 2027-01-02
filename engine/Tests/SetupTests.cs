@@ -1,3 +1,4 @@
+using System.Security.AccessControl;
 using System.Text;
 using IO = System.IO.File;
 
@@ -33,6 +34,49 @@ public class SetupTests : Samples
         Assert.False(setup.IsOn);
         Assert.Equal(own, IO.ReadAllBytes(config));
         Assert.Equal(["mine.pub"], Directory.GetFiles(folder).Select(path => Path.GetFileName(path)));
+    }
+
+    /// <summary>A program that holds the configuration for a moment delays the change. One that keeps it stops the change, and then nothing is different and nothing is left.</summary>
+    [Theory]
+    [InlineData(500, true)]
+    [InlineData(5000, false)]
+    public async Task A_configuration_that_another_program_holds(int milliseconds, bool comesThrough)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows keeps a file that somebody reads.");
+        string ssh = Directory.CreateDirectory(File(".ssh")).FullName, config = Path.Combine(ssh, "config");
+        IO.WriteAllText(config, "Host a\n");
+        using var vault = Create(VaultPath);
+        var setup = new SshSetup(ssh, "//./pipe/x");
+        using var held = new FileStream(config, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var turning = Task.Run(() => setup.TurnOn(vault.Entries), TestContext.Current.CancellationToken);
+        await Task.WhenAny(turning, Task.Delay(milliseconds, TestContext.Current.CancellationToken));
+        Assert.Equal(!comesThrough, turning.IsCompleted);
+        held.Dispose();
+        if (comesThrough) await turning;
+        else Assert.Equal(Reason.CannotWrite, (await Assert.ThrowsAsync<Problem>(() => turning)).Reason);
+        Assert.Equal(comesThrough ? "Include jsy-ssh-manager/config\n\nHost a\n" : "Host a\n", IO.ReadAllText(config));
+        Assert.False(IO.Exists(config + ".ssh-manager-new"));
+    }
+
+    /// <summary>The rights that the person gave the file and its signs stay, because ssh looks at the rights.</summary>
+    [Fact]
+    public void A_replaced_configuration_keeps_its_rights_and_signs()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Only Windows has such rights."); return; }
+        string ssh = Directory.CreateDirectory(File(".ssh")).FullName, config = Path.Combine(ssh, "config");
+        IO.WriteAllText(config, "Host a\n");
+        new FileInfo(config).SetAccessControl(KeyExport.OnlyMine());
+        IO.SetAttributes(config, FileAttributes.Hidden);
+        string Rights() => new FileInfo(config).GetAccessControl(AccessControlSections.Access).GetSecurityDescriptorSddlForm(AccessControlSections.Access);
+        string before = Rights();
+        using var vault = Create(VaultPath);
+        var setup = new SshSetup(ssh, "//./pipe/x");
+        setup.TurnOn(vault.Entries);
+        setup.RemoveLine();
+        setup.TurnOn(vault.Entries);
+        Assert.True(setup.IsOn);
+        Assert.Equal(before, Rights());
+        Assert.True(IO.GetAttributes(config).HasFlag(FileAttributes.Hidden));
     }
 
     [Fact]
