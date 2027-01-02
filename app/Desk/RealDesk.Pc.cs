@@ -312,6 +312,8 @@ public sealed partial class RealDesk
 
     // One question at a time. Whoever waited behind another one looks first whether it was answered by that.
     private readonly SemaphoreSlim asking = new(1);
+    // Ends the question for the password. Held under the same lock as the vault itself.
+    private CancellationTokenSource? answered;
 
     private static string Where(Judgement what) => what.Server?.Name ?? GitSites.Of(what.Host)?.Name ?? (what.Host is null ? T("a server that it doesn't name") : T("a server that isn't in your list"));
 
@@ -320,8 +322,16 @@ public sealed partial class RealDesk
         await asking.WaitAsync(stop).ConfigureAwait(false);
         try
         {
-            if (vault is not null) return true;
-            await questions.Locked(AskerOf(client), what.IsGit ? "" : Where(what), what.Key!.Name, stop).ConfigureAwait(false);
+            using var until = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            lock (turn)
+            {
+                if (vault is not null) return true;
+                answered = until;
+            }
+            // The person may open the vault in the main window meanwhile. Then nobody has to answer here any more.
+            try { await questions.Locked(AskerOf(client), what.IsGit ? "" : Where(what), what.Key!.Name, until.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!stop.IsCancellationRequested) { }
+            finally { lock (turn) answered = null; }
             return vault is not null;
         }
         finally { asking.Release(); }

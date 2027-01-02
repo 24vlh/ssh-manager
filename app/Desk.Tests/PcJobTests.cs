@@ -115,7 +115,7 @@ public sealed class PcJobTests : DeskTest
     }
 
     [Fact]
-    public async Task Not_now_still_gives_the_key_when_the_vault_was_opened_in_the_window_meanwhile()
+    public async Task The_question_for_the_password_ends_by_itself_when_the_vault_opens_in_the_window()
     {
         var server = Serve("mira");
         var desk = await Opened("Home");
@@ -124,14 +124,13 @@ public sealed class PcJobTests : DeskTest
         using (var visit = desk.Visit($"mira@127.0.0.1:{server.Port}")) await visit.Trust(((FirstTime)await visit.Go(default)).Key, default);
         await desk.Settled;
         desk.Lock();
-        TaskCompletionSource asked = new(TaskCreationOptions.RunContinuationsAsynchronously), notNow = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        Person.WhenLocked = () => { asked.TrySetResult(); return notNow.Task; };
+        TaskCompletionSource asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Nobody ever answers.
+        Person.Looks = until => { asked.TrySetResult(); return Task.Delay(Timeout.Infinite, until); };
         var ssh = Task.Run(() => Pc.Run(Pc.Ssh!, Folder, "127.0.0.1", "echo", "HERE"));
         await asked.Task.WaitAsync(TimeSpan.FromSeconds(20));
         Assert.True(await desk.Open(Typed()));
-        Assert.False(ssh.IsCompleted);
-        notNow.SetResult();
-        Assert.Equal((0, "HERE\n"), await ssh);
+        Assert.Equal((0, "HERE\n"), await ssh.WaitAsync(TimeSpan.FromSeconds(20)));
         Assert.Single(Person.Asked);
     }
 

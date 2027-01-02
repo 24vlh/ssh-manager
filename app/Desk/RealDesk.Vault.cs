@@ -85,6 +85,7 @@ public sealed partial class RealDesk
                 (before, vault) = (vault, opened);
                 (id, names, lies, isFromBefore, lockedFor, lastSeen) = (opened.Id, null, VaultFile.Fine, opened.From == OpenedFrom.Previous, null, null);
                 opened.Changed += WhenChanged;
+                _ = answered?.CancelAsync();
             }
             else before = null;
         Remember(opened.Path, opened.Id);

@@ -178,6 +178,8 @@ internal sealed class TestPerson : IQuestions
 {
     public ConcurrentQueue<string> Asked { get; } = [];
     public Func<Task>? WhenLocked { get; set; }
+    /// <summary>The question for the password stands there until this is over or the desk takes it away.</summary>
+    public Func<CancellationToken, Task>? Looks { get; set; }
     public (string Text, bool Keep)? Phrase { get; set; }
     /// <summary>The person looks at the question for a passphrase and types nothing, until this is over.</summary>
     public TaskCompletionSource? Hesitates { get; set; }
@@ -187,6 +189,7 @@ internal sealed class TestPerson : IQuestions
     public async Task Locked(Asker asker, string where, string key, CancellationToken stop)
     {
         Asked.Enqueue($"locked: {asker.Words}, {where}, {key}");
+        if (Looks is not null) await Looks(stop);
         if (WhenLocked is not null) await WhenLocked();
     }
 
