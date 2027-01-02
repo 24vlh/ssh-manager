@@ -641,8 +641,10 @@ public sealed partial class RealDesk
             Add(T("Port"), Number(server.Port), Number(otherServer.Port));
             Add(T("Login"), server.Login, otherServer.Login);
             if (server.Key != otherServer.Key) Add(T("Key"), NameOf(entries, server.Key), NameOf(entries, otherServer.Key) is { Length: > 0 } other ? other : T("another one"));
+            static string Rule(ServerEntry one) => one.Ask is { } rule ? YesNo(rule == AskWhen.EveryTime) : T("As its key says");
             if (server.Through != otherServer.Through) Add(T("Through"), NameOf(entries, server.Through), NameOf(entries, otherServer.Through));
             Add(T("Server key"), First(server), First(otherServer));
+            Add(T("Asks each time"), Rule(server), Rule(otherServer));
             Add(T("Hands keys on"), YesNo(server.MayForward), YesNo(otherServer.MayForward));
             Add(T("Name in commits"), server.Git?.Name, otherServer.Git?.Name);
             Add(T("Email in commits"), server.Git?.Address, otherServer.Git?.Address);

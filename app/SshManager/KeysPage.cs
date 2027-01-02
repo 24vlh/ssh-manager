@@ -11,7 +11,7 @@ internal sealed class KeysPage
     private readonly RecordList<KeyNow> list = new(T("Keys"), key => key.Id, key => key.Name);
     private readonly SearchField search = new(T("Search keys"));
     private readonly ListPage page;
-    private readonly Command make;
+    private readonly Command make, folder;
     private readonly UIElement tools;
 
     public Command Add { get; }
@@ -37,9 +37,10 @@ internal sealed class KeysPage
         list.Activated += key => { window.Open(KeyPanels.Details(window, key)); };
         search.TextChanged += (_, _) => Fill();
         Add = new Command(T("Add key files…"), async () => { if (FileChoice.OpenFiles("keys", MainWindow.KeyFiles, T("Choose your key files")) is { Count: > 0 } files) await window.TakeIn(files); }, "importFile");
+        folder = new Command(T("From a folder…"), async () => { if (FileChoice.OpenFolder("key files", T("Choose the folder with your key files")) is { } chosen) await window.TakeInFrom(chosen); }, "folder");
         make = new Command(T("New key"), () => { window.Open(KeyPanels.New(window)); }, "generateKey");
         page = new ListPage(list);
-        tools = new Ends(search, new Cluster(Add.Button(), make.Button(Look.Main)));
+        tools = new Ends(search, new Cluster(Add.Button(), folder.Button(), make.Button(Look.Main)));
         page.Tools = new Stack(Say.NoDrop(window), tools);
     }
 
@@ -75,6 +76,7 @@ internal sealed class KeysPage
             : new Command(T("Lock this key"), () => window.Desk.LockKey(key.Id), "lock") { IsHidden = key.IsPublicOnly },
         .. GitUse.Commands(window, key),
         new Command(T("Get it as a file…"), () => { window.Open(KeyPanels.GetFiles(window, key)); }, "exportFile") { IsHidden = key.IsPublicOnly },
+        new Command(T("Copy it to another vault…"), () => { window.Open(KeyPanels.ToVault(window, key)); }, "vault") { IsHidden = key.IsPublicOnly },
         new Command(T("Save it as a file…"), () => KeyPanels.SaveHalf(window, key), "exportFile") { IsHidden = !key.IsPublicOnly },
         new Command(T("Put it into an account…"), () => { window.Open(FilePanels.Put(window, key, FilePlace.ThisPc)); }, "terminal") { IsHidden = key.IsPublicOnly },
         .. key.Protection == Protection.Kept ? new[] { new Command(T("See its passphrase…"), () => { window.Open(KeyPanels.Passphrase(window, key)); }, "textField") } : [],

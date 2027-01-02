@@ -50,6 +50,12 @@ internal static class FileScreens
             screen.To(T("Its original files"));
         }),
         ("KeyOriginalBack", screen => { screen.Page(T("Keys")); var key = Several(Of(screen)); Of(screen).Open(KeyPanels.Details(Of(screen), key)); Of(screen).Open(KeyPanels.GetFile(Of(screen), key, key.Files[2])); }),
+        ("KeyVaultMenu", screen => { screen.Page(T("Keys")); screen.Wait(200); screen.Press(T("More for {0}", "Work")); screen.Wait(300); }),
+        ("KeyToVault", screen => { screen.Page(T("Keys")); Of(screen).Open(KeyPanels.ToVault(Of(screen), Of(screen).Desk.Now.Keys.First(key => key.Name == "Work"))); }),
+        ("ServerRule", screen => { Desk(Of(screen)).Show(Invented.OwnRule); Of(screen).Open(ServerPanels.Details(Of(screen), Of(screen).Desk.Now.Places.First(place => place.Name == "backup"))); }),
+        ("KeyRules", screen => { Desk(Of(screen)).Show(Invented.OwnRule); screen.Page(T("Keys")); Of(screen).Open(KeyPanels.Details(Of(screen), Of(screen).Desk.Now.Keys.First(key => key.Name == "Home"))); }),
+        ("KeysFolder", screen => { screen.Page(T("Keys")); screen.Wait(200); }),
+        ("KeysFolderFound", screen => { screen.Page(T("Keys")); Of(screen).Open(KeyPanels.TakeIn(Of(screen), Invented.Dropped, folder: @"D:\Old PC\keys")); }),
         ("ServerNameMenu", screen => { screen.Press(T("More for {0}", "web-1")); screen.Wait(300); }),
         ("ServerName", screen => { Desk(Of(screen)).Names["Ubuntu"] = NameState.Missing; Of(screen).Open(ServerPanels.Name(Of(screen), Of(screen).Desk.Now.Places.First(place => place.Name == "web-1"))); screen.Wait(200); }),
         ("FilesNoVault", screen => To(screen, FilePlace.ThisPc, Invented.NoVault)),

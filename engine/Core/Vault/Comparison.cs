@@ -66,7 +66,7 @@ public sealed class Comparison
         var state = line.There!;
         string id = IsSameVault || line.Kind == Difference.Changed ? line.Id : EntryVersion.NewId();
         foreach (var entry in there.Entries.Where(entry => entry.Current == state)) places[entry.Id] = id;
-        if (state.Key is { } key) state = state with { Key = key with { PrivateFile = Bring(draft, key.PrivateFile), PublicFile = Bring(draft, key.PublicFile), Passphrase = Bring(draft, key.Passphrase), Others = [.. key.Others.Select(one => one with { File = Bring(draft, one.File)!, Passphrase = Bring(draft, one.Passphrase) })] } };
+        if (state.Key is { } key) state = state with { Key = KeyCopy.Bring(there, draft, key) };
         else if (state.Server is { } server) state = state with { Server = server with { Key = Own(draft, places, server.Key), Through = Own(draft, places, server.Through) } };
         draft.BringBack(id, state);
     }
@@ -79,16 +79,6 @@ public sealed class Comparison
         string what = there.Find(id) is { } entry ? What(entry.Current) : "";
         // A server logs in with this key, and a public half can't.
         return draft.Entries.FirstOrDefault(own => own.Current.Key is not { IsWhole: false } && ((IsSameVault && own.Id == id) || (what.Length > 0 && What(own.Current) == what)))?.Id;
-    }
-
-    private StoredFile? Bring(Draft draft, StoredFile? file) => file is null ? null : file with { Blob = Bring(draft, file.Blob) };
-
-    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(blob))]
-    private string? Bring(Draft draft, string? blob)
-    {
-        if (blob is null) return null;
-        using var open = there.Read(blob);
-        return draft.Store(open.Bytes);
     }
 
     private static string What(EntryVersion state) => state.Key is { } key ? key.Public : state.Server is { } server ? $"{server.Login}@{server.Address}:{server.Port}" : "";

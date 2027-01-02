@@ -40,7 +40,7 @@ public sealed partial class RealDesk
                                   let folder = here.Folders.FirstOrDefault(folder => folder.Site == other.Id)
                                   select new FolderAccount(folder?.Folder ?? "", its.Git?.Name ?? "", its.Git?.Address ?? "", NameOf(entries, its.Key)) { Signs = folder?.Signs }]
                 }
-                : new(entry.Id, server.Name, Who(server), NameOf(entries, server.Key), state, used, "ssh " + server.Name) { Port = server.Port, Through = NameOf(entries, server.Through), MayHandOn = server.MayForward, Trusted = First(server) });
+                : new(entry.Id, server.Name, Who(server), NameOf(entries, server.Key), state, used, "ssh " + server.Name) { Port = server.Port, Through = NameOf(entries, server.Through), MayHandOn = server.MayForward, AsksEachTime = server.Ask is { } rule ? rule == AskWhen.EveryTime : null, Trusted = First(server) });
         }
         return [.. all.OrderBy(place => place.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
@@ -81,7 +81,7 @@ public sealed partial class RealDesk
         CheckPlaceName(place.Name, place.Id);
         var next = server with
         {
-            Name = place.Name, Login = place.Login, Address = place.Address, Port = place.Port, MayForward = place.MayHandOn,
+            Name = place.Name, Login = place.Login, Address = place.Address, Port = place.Port, MayForward = place.MayHandOn, Ask = place.AsksEachTime is { } asks ? asks ? AskWhen.EveryTime : AskWhen.ElsewhereOnly : null,
             Key = place.Key.Length == 0 ? null : KeyNamed(entries, place.Key).Id,
             Through = place.Through.Length == 0 ? null : entries.FirstOrDefault(other => other.Id != place.Id && other.Current.Server?.Name == place.Through)?.Id ?? throw new DeskProblem(T("The server {0} isn't in your vault any more.", place.Through)),
         };

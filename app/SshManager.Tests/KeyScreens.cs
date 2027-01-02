@@ -158,6 +158,67 @@ internal static class KeyScreens
             window.Invoke("Show the passphrase");
             window.Until(() => desk.ReadOf == "c", "The passphrase of another file was read.");
         }),
+        ("A server follows its key until it gets a rule of its own", () =>
+        {
+            using var window = new TestWindow(make(Invented.Usual, default));
+            var main = (MainWindow)window.Window;
+            Place At() => main.Desk.Now.Places.First(place => place.Name == "web-1");
+            RadioButton Each() => Parts<RadioButton>(Panel(window)!).Single(button => button.IsVisible && Equals(button.Content, "Ask me each time") || Parts<TextBlock>(button).Any(text => text.Text == "Ask me each time"));
+            main.Desk.Change(KeyOf(main, "Work") with { AsksEachTime = true });
+            main.Open(ServerPanels.Details(main, At()));
+            window.Render();
+            Check(Each().IsChecked == true, "The server doesn't show what its key does.");
+            Write(window, "Name", "web-one");
+            window.Invoke("Save changes");
+            window.Until(() => Panel(window) is null, "The panel did not close.");
+            var saved = main.Desk.Now.Places.First(place => place.Name == "web-one");
+            Check(saved.AsksEachTime is null, "Another change made a rule that nobody wanted.");
+            main.Desk.Change(KeyOf(main, "Work") with { AsksEachTime = false });
+            main.Open(ServerPanels.Details(main, saved));
+            window.Render();
+            Check(Each().IsChecked == false, "The server doesn't follow its key.");
+            Each().IsChecked = true;
+            window.Invoke("Save changes");
+            window.Until(() => Panel(window) is null, "The panel did not close.");
+            Equal(true, main.Desk.Now.Places.First(place => place.Name == "web-one").AsksEachTime, "The rule");
+        }),
+        ("A whole folder is searched, and nothing enters before a yes", () =>
+        {
+            using var window = new TestWindow(make(Invented.Usual, default));
+            var main = (MainWindow)window.Window;
+            var desk = Reached.Behind(main.Desk);
+            int before = main.Desk.Now.Keys.Length;
+            _ = main.TakeInFrom(@"D:\Old PC\keys");
+            window.Until(() => Panel(window) is not null && Says(window, "and in the folders inside it."), "What was found isn't shown.");
+            Equal(@"D:\Old PC\keys", desk.LookedInside, "Another folder was searched");
+            Equal(before, main.Desk.Now.Keys.Length, "Something entered the vault without a yes");
+            window.Invoke("Take them in");
+            window.Until(() => main.Desk.Now.Keys.Length > before, "Nothing was taken in.");
+        }),
+        ("A key goes into another vault only with both passwords", () =>
+        {
+            using var window = new TestWindow(make(Invented.Usual, default));
+            var main = (MainWindow)window.Window;
+            var desk = Reached.Behind(main.Desk);
+            main.Open(KeyPanels.ToVault(main, KeyOf(main, "Work")));
+            window.Render();
+            // The field takes only a file that exists.
+            const string other = @"D:\Vaults\Studio.sshvault";
+            Parts<PathField>(Panel(window)!).First().Value = other;
+            void Both(string there, string here) { var boxes = Parts<SecretField>(Panel(window)!).Where(field => field.IsVisible).Select(field => Parts<PasswordBox>(field).First()).ToArray(); (boxes[0].Password, boxes[1].Password) = (there, here); }
+            Both(Invented.OtherPassword, "wrong");
+            window.Invoke("Copy the key");
+            window.Render();
+            Check(desk.CopiedTo is null, "A key left the vault without its password.");
+            Both("wrong", Invented.Password);
+            window.Invoke("Copy the key");
+            window.Render();
+            Check(desk.CopiedTo is null && Panel(window) is not null, "A wrong password opened the other vault.");
+            Both(Invented.OtherPassword, Invented.Password);
+            window.Invoke("Copy the key");
+            window.Until(() => Panel(window) is null && Says(window, "Work is in the vault Studio too") && Says(window, "With it went web-1"), "Nobody said what was copied.");
+            Equal((other, true), desk.CopiedTo!.Value, "Something else was copied");
+        }),
         ("The public half goes out without the password of the vault", () =>
         {
             using var window = new TestWindow(make(Invented.Usual, default));

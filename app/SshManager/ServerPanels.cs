@@ -130,7 +130,24 @@ internal static class ServerPanels
         through.Choose(place.Through);
         var handOn = Choice.Tick(T("Programs on this server may ask for my keys"), T("Needed to go on from there to another server. Every use asks you first."));
         handOn.IsChecked = place.MayHandOn;
-        var form = new Form(nameField, whoField, new Field(T("_Key"), key), new Summary(T("The way there"), () => (through.Chosen is { Value.Length: > 0 } first ? handOn.IsChecked == true ? T("Port {0}, through {1}, hands my keys on", port.Value, first.Value) : T("Port {0}, through {1}", port.Value, first.Value) : handOn.IsChecked == true ? T("Port {0}, directly, hands my keys on", port.Value) : T("Port {0}, directly", port.Value)), new Stack(port, new Field(T("Th_rough"), through), handOn)));
+        RadioButton itself = Choice.Pick("rule", T("By itself"), T("While the vault is open")), each = Choice.Pick("rule", T("Ask me each time"), T("Only at this server. At the others this key works as before."));
+        // Without a rule of its own the server follows the key that is chosen above.
+        bool? own = place.AsksEachTime;
+        bool follows = false;
+        void Follow()
+        {
+            if (own is not null) return;
+            follows = true;
+            bool asks = window.Desk.Now.Keys.Any(one => one.Name == (key.Chosen?.Value ?? "") && one.AsksEachTime);
+            (itself.IsChecked, each.IsChecked) = (!asks, asks);
+            follows = false;
+        }
+        if (own is { } asked) (itself.IsChecked, each.IsChecked) = (!asked, asked);
+        Follow();
+        itself.Checked += (_, _) => { if (!follows) own = false; };
+        each.Checked += (_, _) => { if (!follows) own = true; };
+        key.Changed += _ => Follow();
+        var form = new Form(nameField, whoField, new Field(T("_Key"), key), Choice.Group(T("How the key opens here"), itself, each), new Summary(T("The way there"), () => (through.Chosen is { Value.Length: > 0 } first ? handOn.IsChecked == true ? T("Port {0}, through {1}, hands my keys on", port.Value, first.Value) : T("Port {0}, through {1}", port.Value, first.Value) : handOn.IsChecked == true ? T("Port {0}, directly, hands my keys on", port.Value) : T("Port {0}, directly", port.Value)), new Stack(port, new Field(T("Th_rough"), through), handOn)));
         form.Check(nameField, () => name.Text.Trim() is not { Length: > 0 } typed ? T("Give it a name.") : window.Desk.Now.Places.Any(other => other.Id != place.Id && string.Equals(other.Name, typed, StringComparison.OrdinalIgnoreCase)) ? T("Another place has this name.") : null);
         form.Check(whoField, () => who.Text.Split('@') is [{ Length: > 0 }, { Length: > 0 }] ? null : T("Type it like mira@192.168.1.20."));
         var trusted = place.Trusted is { } known ? new Stack(Words.Section(T("Its server key")), new Fingerprint(known.Key.Kind, known.Key.Value) { IsShort = true }, Words.Small(T("You have trusted it since {0}. If the server ever shows another one, we stop before anything is sent.", Lang.Date(known.Since)))) : null;
@@ -142,7 +159,7 @@ internal static class ServerPanels
         };
         var save = form.Submit(T("Save changes"), () =>
         {
-            window.Desk.Change(place with { Name = name.Text.Trim(), Who = who.Text.Trim(), Key = key.Chosen?.Value ?? "", Port = (int)(port.Value ?? 22), Through = through.Chosen?.Value ?? "", MayHandOn = handOn.IsChecked == true });
+            window.Desk.Change(place with { Name = name.Text.Trim(), Who = who.Text.Trim(), Key = key.Chosen?.Value ?? "", Port = (int)(port.Value ?? 22), Through = through.Chosen?.Value ?? "", MayHandOn = handOn.IsChecked == true, AsksEachTime = own });
             window.ClosePanel();
         });
         void Look() => save.Off = form.IsChanged ? null : T("Nothing was changed.");

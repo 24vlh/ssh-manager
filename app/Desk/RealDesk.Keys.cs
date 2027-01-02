@@ -105,30 +105,39 @@ public sealed partial class RealDesk
 
     public void DropFound() => Drop(ref found);
 
-    public Task<ImmutableArray<FoundThing>> Look(IReadOnlyList<string>? files) => Do<ImmutableArray<FoundThing>>(() =>
+    public Task<ImmutableArray<FoundThing>> Look(IReadOnlyList<string>? files) => Do(() => Look(files, null));
+
+    public Task<ImmutableArray<FoundThing>> LookInside(string folder) => Do(() => Look([], Path.GetFullPath(folder)));
+
+    /// <param name="inside">The folder that is searched with all folders in it. It brings keys only.</param>
+    private ImmutableArray<FoundThing> Look(IReadOnlyList<string>? files, string? inside)
     {
         var open = Open();
+        // In many folders the same name comes again and again, so there each file is shown with its way.
+        string Shown(string path) => inside is null ? Path.GetFileName(path) : Path.GetRelativePath(inside, path);
         // Whoever chooses a folder with an old configuration, or the configuration itself, means its servers too.
         string[] copies = files is null ? [] : [.. files.Select(FolderOfSettings).OfType<string>().Distinct()];
         FoundServer[] servers = files is null ? [.. SshConfigReader.Read(pc.SshFolder, pc.User)] : [.. copies.SelectMany(copy => SshConfigReader.Read(copy, pc.User).Select(server => server with { KeyFiles = [.. server.KeyFiles.Select(path => InCopy(copy, path))] })).DistinctBy(server => server.Name, StringComparer.OrdinalIgnoreCase)];
         // The configuration can name a key that lies in another folder.
         string[] paths = [.. files is null ? Directory.Exists(pc.SshFolder) ? [pc.SshFolder] : Array.Empty<string>() : [.. files, .. copies], .. servers.SelectMany(server => server.KeyFiles).Where(File.Exists)];
-        var all = KeyImport.Look(paths, open);
+        FoundKeys all;
+        try { all = inside is null ? KeyImport.Look(paths, open) : KeyImport.LookInside(inside, open); }
+        catch (Problem problem) when (inside is not null && problem.Reason == Reason.TooLarge) { throw new DeskProblem(T("More than {0} files lie in this folder. Choose a smaller one inside it.", Number(KeyImport.MostInside))); }
         var things = new List<FoundThing>();
         var taken = open.Entries.Select(entry => entry.Current.Key?.Name).OfType<string>().ToList();
         var keys = new Dictionary<string, FoundKey>();
         foreach (var key in all.Keys)
         {
             string which = "key " + Number(things.Count), kind = key.Public is { } known ? Sentences.Of(known) : T("kind not known yet");
-            string detail = key.Key.Format == KeyFormat.Putty ? T("{0}, {1}, made with PuTTY", Path.GetFileName(key.Path), kind) : $"{Path.GetFileName(key.Path)}, {kind}";
+            string detail = key.Key.Format == KeyFormat.Putty ? T("{0}, {1}, made with PuTTY", Shown(key.Path), kind) : $"{Shown(key.Path)}, {kind}";
             if (key.Entry is { } own)
             {
-                things.Add(new(which, Path.GetFileName(key.Path), T("In your vault already, as {0}", open.Find(own)!.Current.Key!.Name), FoundState.Known));
+                things.Add(new(which, Shown(key.Path), T("In your vault already, as {0}", open.Find(own)!.Current.Key!.Name), FoundState.Known));
                 continue;
             }
             if (keys.Values.FirstOrDefault(key.IsSameFile) is { } twin)
             {
-                things.Add(new(which, Path.GetFileName(key.Path), T("The same file as {0}", twin.Path), FoundState.Known));
+                things.Add(new(which, Shown(key.Path), T("The same file as {0}", inside is null ? twin.Path : Shown(twin.Path)), FoundState.Known));
                 continue;
             }
             // Another file of one key comes to that key and makes no second one.
@@ -136,7 +145,7 @@ public sealed partial class RealDesk
             if (main is not null)
             {
                 keys[which] = key;
-                things.Add(new(which, Path.GetFileName(key.Path), T("{0}. Another file of the key {1}", detail, main), key.NeedsPassphrase ? FoundState.NeedsPassphrase : FoundState.New) { IsOpen = !key.Key.IsEncrypted });
+                things.Add(new(which, Shown(key.Path), T("{0}. Another file of the key {1}", detail, main), key.NeedsPassphrase ? FoundState.NeedsPassphrase : FoundState.New) { IsOpen = !key.Key.IsEncrypted });
                 continue;
             }
             // Its public half waits in the vault already, and the entry keeps its name.
@@ -148,17 +157,17 @@ public sealed partial class RealDesk
         }
         // In the usual folder many a public half lies alone, because its key is in the vault or on another PC. Only one that somebody chose is meant.
         var halves = new Dictionary<string, FoundHalf>();
-        FoundHalf[] meant = files is null ? [] : [.. all.Halves.Where(half => files.Any(file => IsSame(Path.GetFullPath(file), half.Path)) || !copies.Any(copy => IsSame(Path.GetFullPath(copy), Path.GetDirectoryName(half.Path)!)))];
+        FoundHalf[] meant = files is null ? [] : inside is not null ? [.. all.Halves] : [.. all.Halves.Where(half => files.Any(file => IsSame(Path.GetFullPath(file), half.Path)) || !copies.Any(copy => IsSame(Path.GetFullPath(copy), Path.GetDirectoryName(half.Path)!)))];
         foreach (var half in meant)
         {
             string which = "half " + Number(things.Count);
-            if ((open.Entries.Whole(half.Public) ?? open.Entries.Half(half.Public)) is { } own) things.Add(new(which, Path.GetFileName(half.Path), T("In your vault already, as {0}", own.Current.Key!.Name), FoundState.Known));
+            if ((open.Entries.Whole(half.Public) ?? open.Entries.Half(half.Public)) is { } own) things.Add(new(which, Shown(half.Path), T("In your vault already, as {0}", own.Current.Key!.Name), FoundState.Known));
             else
             {
                 string name = FreeName(NameFor(half.Path, half.Comment), taken, " ");
                 taken.Add(name);
                 halves[which] = half;
-                things.Add(new(which, name, T("{0}, {1}. Only the public half, so it opens nothing", Path.GetFileName(half.Path), Sentences.Of(half.Public)), FoundState.New) { IsHalf = true });
+                things.Add(new(which, name, T("{0}, {1}. Only the public half, so it opens nothing", Shown(half.Path), Sentences.Of(half.Public)), FoundState.New) { IsHalf = true });
             }
         }
         var places = new Dictionary<string, FoundServer>();
@@ -175,14 +184,20 @@ public sealed partial class RealDesk
                 things.Add(new(which, server.Name, detail, FoundState.New, true));
             }
         }
-        foreach (var left in all.LeftOut) things.Add(new("left " + left.Path, Path.GetFileName(left.Path), Sentences.Of(new Problem(left.Reason, Path.GetFileName(left.Path))).Message, FoundState.NotAKey));
+        foreach (var left in all.LeftOut)
+            things.Add(new("left " + left.Path, Shown(left.Path), left.Reason == Reason.NotReady ? T("It lies only in the cloud. Open it once, so that it comes onto this PC.") : Sentences.Of(new Problem(left.Reason, Path.GetFileName(left.Path))).Message, FoundState.NotAKey));
+        // Each by its name, as long as somebody can read them.
+        foreach (string file in all.NoKeys.Take(MostNamed)) things.Add(new("left " + file, Shown(file), T("Not a key"), FoundState.NotAKey));
+        if (all.NoKeys.Count - MostNamed is > 0 and var more) things.Add(new("more", Count("{0} more file", "{0} more files", more), T("Not a key"), FoundState.NotAKey) { Files = more });
         // Somebody who chose a file wants to hear about each. In the usual folder the other files are no surprise.
         string[] named = [.. all.Keys.SelectMany(key => new[] { key.Path, key.Path + ".pub" }), .. meant.Select(half => half.Path), .. all.LeftOut.Select(left => left.Path)];
         foreach (string file in (files ?? []).Where(file => (servers.Length == 0 || FolderOfSettings(file) is null) && !named.Any(path => IsSame(path, Path.GetFullPath(file)) || Directory.Exists(file) && IsSame(Path.GetDirectoryName(path)!, Path.GetFullPath(file)))))
             things.Add(new("left " + file, Path.GetFileName(file), Directory.Exists(file) ? T("There is no key and no server in this folder") : T("Not a key"), FoundState.NotAKey));
         Hold(open, ref found, new(all, keys, halves, places, things.ToDictionary(thing => thing.Id, thing => thing.Name)));
         return [.. things.OrderBy(thing => thing.IsServer)];
-    });
+    }
+
+    private const int MostNamed = 200;
 
     /// <summary>The folder with the configuration of ssh that the person means with this file or folder, or null when there is none.</summary>
     private static string? FolderOfSettings(string file) =>
@@ -395,6 +410,23 @@ public sealed partial class RealDesk
             _ => KeyExport.Write(open, entry, wanted.Folder, wanted.WithHalf, evenOpen, called)
         };
         return [.. made.Select(path => Path.GetFileName(path))];
+    });
+
+    public Task<KeyCopyAnswer> CopyToVault(KeyNow key, string path, Secret itsPassword, Secret password, bool withServers) => Do(() =>
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        var open = Open();
+        if (!Knows(open, password)) return new KeyCopyAnswer(true, false);
+        if (IsSame(Path.GetFullPath(path), open.Path)) throw new DeskProblem(T("This is the vault that is open. Choose another one."));
+        Vault other;
+        try { other = Vault.Open(path, itsPassword); }
+        catch (Problem problem) when (problem.Reason == Reason.WrongPassword) { return new KeyCopyAnswer(false, true); }
+        using (other)
+        {
+            // A backup stays as it was made, or it would no longer be one.
+            if (other.Id == open.Id) throw new DeskProblem(T("This is a copy of the vault that is open, for example a backup. Choose another vault."));
+            return new KeyCopyAnswer(false, false, other.Name, KeyCopy.To(open, other, Find(open, key.Id).Id, withServers));
+        }
     });
 
     private static KeyEntry OnlyWith(KeyEntry key, string file) => file.Length == 0 ? key : key.With(key.Originals.FirstOrDefault(one => one.File.Blob == file) ?? throw new DeskProblem(T("The vault doesn't have this file any more.")));

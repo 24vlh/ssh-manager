@@ -59,6 +59,36 @@ public sealed class KeyJobTests : DeskTest
         Assert.Equal([("Not a key", FoundState.NotAKey), ("In your vault already, as work_key", FoundState.Known)], chosen.Select(thing => (thing.Detail, thing.State)).OrderByDescending(thing => thing.Detail));
     }
 
+    /// <summary>Keys collect in the folders of old PCs, some of them twice, between other files.</summary>
+    [Fact]
+    public async Task Every_key_in_a_folder_and_inside_it_is_found_and_nothing_enters_before_a_yes()
+    {
+        string root = Directory.CreateDirectory(File("Old PC")).FullName, deep = Directory.CreateDirectory(Path.Combine(root, "2019", "laptop")).FullName;
+        using PrivateKey first = KeyFileAt(Path.Combine(root, "id_ed25519"), "Home"), second = KeyFileAt(Path.Combine(deep, "id_ed25519"), "Studio", "blue kettle"), outside = KeyFileAt(File("outside"), "Outside");
+        System.IO.File.Copy(Path.Combine(root, "id_ed25519"), Path.Combine(deep, "copy"));
+        System.IO.File.WriteAllText(Path.Combine(deep, "notes.txt"), "no key");
+        // A configuration in such a folder is no reason to take its servers along.
+        System.IO.File.WriteAllText(Path.Combine(root, "config"), "Host nas\n  HostName 192.168.1.20\n");
+        // A link leads back to the start, and another one out of the folder.
+        Directory.CreateSymbolicLink(Path.Combine(deep, "again"), root);
+        Directory.CreateSymbolicLink(Path.Combine(deep, "away"), Pc.SshFolder);
+        var desk = await Opened();
+        var found = await desk.LookInside(root);
+        Assert.Equal(["Home", "Studio"], found.Where(thing => thing.State is FoundState.New or FoundState.NeedsPassphrase).Select(thing => thing.Name).Order());
+        Assert.Equal([(Path.Combine("2019", "laptop", "copy"), "The same file as id_ed25519")], found.Where(thing => thing.State == FoundState.Known).Select(thing => (thing.Name, thing.Detail)));
+        Assert.Equal([Path.Combine("2019", "laptop", "notes.txt"), "config"], found.Where(thing => thing.State == FoundState.NotAKey).Select(thing => thing.Name).Order(StringComparer.Ordinal));
+        Assert.StartsWith(Path.Combine("2019", "laptop", "id_ed25519"), found.First(thing => thing.Name == "Studio").Detail, StringComparison.Ordinal);
+        Assert.Empty(desk.Now.Keys);
+        Assert.Null(await desk.TakeIn([.. found.Where(thing => thing.State == FoundState.New).Select(thing => thing.Id)], new Dictionary<string, Secret>()));
+        Assert.Equal("Home", Assert.Single(desk.Now.Keys).Name);
+        // The second time the one that is in the vault says so.
+        Assert.Contains(await desk.LookInside(root), thing => thing.Name == "id_ed25519" && thing.State == FoundState.Known);
+        await Refused(() => desk.LookInside(File("nowhere")));
+        // Many other files don't fill the list.
+        for (int number = 0; number < 250; number++) System.IO.File.WriteAllText(Path.Combine(root, FormattableString.Invariant($"{number}.txt")), "x");
+        Assert.Equal(252, (await desk.LookInside(root)).Where(thing => thing.State == FoundState.NotAKey).Sum(thing => thing.Files));
+    }
+
     /// <summary>After a new Windows the old settings lie in a copy, in a folder with any name.</summary>
     [Fact]
     public async Task An_old_configuration_brings_its_servers_and_the_keys_beside_it()

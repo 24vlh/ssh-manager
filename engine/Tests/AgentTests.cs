@@ -335,6 +335,33 @@ public sealed class AgentTests : Samples, IAgentOwner
         Assert.Equal(AgentReason.KeyAsksEveryTime, Asked[0].Reason);
     }
 
+    /// <summary>A rule at one server counts there and nowhere else, in both directions.</summary>
+    [Fact]
+    public void A_server_can_have_a_rule_of_its_own()
+    {
+        void Rule(AskWhen ofKey, AskWhen? ofServer)
+        {
+            vault.Change(draft => draft.Change(vault.Find(homeId)!, vault.Find(homeId)!.Current.Key! with { Ask = ofKey }));
+            var at = vault.Entries.First(entry => entry.Current.Server is { Login: "alex" } server && server.Key == homeId);
+            vault.Change(draft => draft.Change(at, at.Current.Server! with { Ask = ofServer }));
+            Asked.Clear();
+        }
+        Answer = AgentAnswer.Once;
+        Rule(AskWhen.ElsewhereOnly, AskWhen.EveryTime);
+        Assert.True(LogsIn(homeHost, home, "alex"));
+        Assert.Equal(AgentReason.KeyAsksEveryTime, Assert.Single(Asked).Reason);
+        Rule(AskWhen.EveryTime, AskWhen.ElsewhereOnly);
+        Assert.True(LogsIn(homeHost, home, "alex"));
+        Assert.Empty(Asked);
+        // The same server under a second name, without a rule: the key asks everywhere, so this asks too.
+        vault.Change(draft => draft.Add(vault.Entries.First(entry => entry.Current.Server is { Login: "alex" } server && server.Key == homeId).Current.Server! with { Name = "second", Ask = null }));
+        Assert.True(LogsIn(homeHost, home, "alex"));
+        Assert.Single(Asked);
+        Rule(AskWhen.ElsewhereOnly, null);
+        Assert.True(LogsIn(homeHost, home, "alex"));
+        Assert.Empty(Asked);
+    }
+
     [Fact]
     public void Through_another_server_it_needs_the_permission_of_that_server_and_asks_every_time()
     {

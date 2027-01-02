@@ -13,7 +13,7 @@ internal static class KeyPanels
         var name = new TextBox { Text = key.Name };
         var field = new Field(T("_Name"), name);
         var comment = new TextBox { Text = key.Comment };
-        var asks = Choice.Tick(T("Ask me each time"), T("Otherwise it works by itself at its own servers, while the vault is open."));
+        var asks = Choice.Tick(T("Ask me each time"), T("Otherwise it works by itself at its own servers, while the vault is open. A server can have a rule of its own."));
         asks.IsChecked = key.AsksEachTime;
         var form = new Form(field, CommentOf(comment, key.Name), key.IsPublicOnly ? null! : asks);
         form.Check(field, () => name.Text.Trim() is not { Length: > 0 } typed ? T("Give it a name.") : window.Desk.Now.Keys.Any(other => other.Id != key.Id && other.Name == typed) ? T("Another key has this name.") : null);
@@ -50,7 +50,9 @@ internal static class KeyPanels
     private static void Uses(MainWindow window, KeyNow key, Stack parts)
     {
         parts.Children.Add(Words.Section(T("Opens")));
-        foreach (string one in key.Opens) parts.Children.Add(new PanelLine(window.Desk.Now.Places.Any(place => place.IsGit && (one == place.Name || one.StartsWith(place.Name + " ", StringComparison.Ordinal))) ? "code" : "server", one));
+        foreach (string one in key.Opens) parts.Children.Add(new PanelLine(window.Desk.Now.Places.Any(place => place.IsGit && (one == place.Name || one.StartsWith(place.Name + " ", StringComparison.Ordinal))) ? "code" : "server", one, RuleAt(one)));
+        // Only a rule that differs is worth a line.
+        string RuleAt(string server) => window.Desk.Now.Places.FirstOrDefault(place => !place.IsGit && place.Name == server)?.AsksEachTime is { } rule && rule != key.AsksEachTime ? rule ? T("Asks you each time") : T("Works by itself there") : "";
         if (key.Signs) parts.Children.Add(new PanelLine("signature", T("Your commits"), T("Whoever sees them can check that they come from you")));
         if (key.Opens.IsEmpty && !key.Signs) parts.Children.Add(Words.Body(T("Nothing that we know. Another PC or a server that isn't in your list may still use it.")));
         parts.Children.Add(Words.Section(T("Protection")));
@@ -113,10 +115,10 @@ internal static class KeyPanels
 
     /// <param name="from">The panel that needs a key.</param>
     /// <param name="taken">What happens there afterwards.</param>
-    public static SidePanel TakeIn(MainWindow window, IReadOnlyList<FoundThing> things, SidePanel? from = null, Action? taken = null)
+    public static SidePanel TakeIn(MainWindow window, IReadOnlyList<FoundThing> things, SidePanel? from = null, Action? taken = null, string folder = "")
     {
         var list = new FoundList(things, asksPassphrases: true);
-        var panel = new SidePanel { Title = list.HasNew ? T("Take them into the vault") : T("Nothing new here"), Detail = T("The files stay where they are"), HelpSubject = "keys", Previous = from, Body = new Stack(list.View, list.AsksPassphrases ? Words.Small(T("You can leave a passphrase out. Then we ask for it when the key is used.")) : null!) };
+        var panel = new SidePanel { Title = list.HasNew ? T("Take them into the vault") : T("Nothing new here"), Detail = T("The files stay where they are"), HelpSubject = "keys", Previous = from, Body = new Stack(folder.Length > 0 ? Words.Body(T("This lies in {0} and in the folders inside it.", folder)) : null!, list.View, list.AsksPassphrases ? Words.Small(T("You can leave a passphrase out. Then we ask for it when the key is used.")) : null!) };
         window.GoesWith(panel, "files", window.Desk.DropFound);
         if (!list.HasNew)
         {
@@ -219,6 +221,34 @@ internal static class KeyPanels
             // Each file can have a passphrase of its own, and without it the file is worth nothing.
             window.Finish(T("{0} is in {1}", files[0], folder.Value), isOpen ? T("Nothing protects {0}. Delete it when you no longer need it.", files[0]) : T("It is the same as it was. Its passphrase protects it."),
                 file.Protection == Protection.Kept ? new Command(T("Show its passphrase…"), () => { window.Open(Passphrase(window, key, file)); }) : null, isOpen ? Outcome.Warning : Outcome.Verified);
+        }));
+        return panel;
+    }
+
+    /// <summary>A copy of one key for another vault, for example for a second person or for the work.</summary>
+    public static SidePanel ToVault(MainWindow window, KeyNow key)
+    {
+        var vault = new PathField(T("The other _vault"), PathMode.File, T("vaults"), MainWindow.Vaults);
+        var its = new SecretField(T("_Password of that vault"));
+        var servers = Choice.Tick(T("Its servers too"), Say.Together(key.Opens));
+        servers.IsChecked = !key.Opens.IsEmpty;
+        var own = new SecretField(T("_Password of the vault {0}", window.Desk.Now.Vault!.Name));
+        var form = new Form(vault, its, key.Opens.IsEmpty ? null! : servers, own);
+        var panel = new SidePanel { Title = T("Copy a key to another vault"), Detail = key.Name, Body = new Stack(form, Words.Small(T("The key stays in this vault as well. Its passphrase and its original files go along."))), HelpSubject = "keys" };
+        panel.SetCommands(new Command(T("Cancel"), window.ClosePanel), form.Submit(T("Copy the key"), async () =>
+        {
+            using Secret there = its.Copied(), here = own.Copied();
+            var answer = await window.Desk.CopyToVault(key, vault.Value, there, here, servers.IsChecked == true);
+            if (answer.IsPasswordWrong) own.Wrong();
+            else if (answer.IsItsPasswordWrong) its.Wrong();
+            if (answer.Copied is not { } done) return;
+            string[] said =
+            [
+                done.WasThere ? T("The key was there already, with the name {0}. Files that were missing there are added.", done.Name) : done.Name != key.Name ? T("It is called {0} there.", done.Name) : "",
+                done.Servers.Count > 0 ? T("With it went {0}.", Say.Together([.. done.Servers])) : "",
+                done.Known.Count > 0 ? T("That vault knows {0} already, and nothing was changed there.", Say.Together([.. done.Known])) : ""
+            ];
+            window.Finish(T("{0} is in the vault {1} too", key.Name, answer.Vault), string.Join(" ", said.Where(one => one.Length > 0)) is { Length: > 0 } words ? words : T("The password of that vault opens it there."));
         }));
         return panel;
     }

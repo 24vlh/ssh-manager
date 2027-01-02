@@ -42,6 +42,8 @@ public sealed record Place(string Id, string Name, string Who, string Key, Place
     public string Through { get; init; } = "";
     /// <summary>Programs on this server may ask for the keys.</summary>
     public bool MayHandOn { get; init; }
+    /// <summary>Whether its key asks each time here. Null follows the key, as long as the person made no rule.</summary>
+    public bool? AsksEachTime { get; init; }
     /// <summary>The key that the person trusts, and since when.</summary>
     public (ServerKey Key, DateTime Since)? Trusted { get; init; }
     /// <summary>For a site where Git logs in: its address, for example "github.com". <see cref="Who"/> has the account there.</summary>
@@ -158,6 +160,10 @@ public sealed record KeyFilesWanted(string Folder, KeyForm Form = KeyForm.Origin
     public string File { get; init; } = "";
 }
 
+/// <summary>Which password was wrong, if one was. Otherwise what the copy did.</summary>
+/// <param name="Vault">The name of the other vault.</param>
+public sealed record KeyCopyAnswer(bool IsPasswordWrong, bool IsItsPasswordWrong, string Vault = "", KeyCopied? Copied = null);
+
 public enum FoundState { New, NeedsPassphrase, Known, NotAKey }
 
 /// <summary>A key file or a server that lies on this PC and could go into the vault.</summary>
@@ -167,6 +173,8 @@ public sealed record FoundThing(string Id, string Name, string Detail, FoundStat
     public bool IsOpen { get; init; }
     /// <summary>Only the public half of a key.</summary>
     public bool IsHalf { get; init; }
+    /// <summary>A line can stand for many files that are no key.</summary>
+    public int Files { get; init; } = 1;
 }
 
 // ---- The vault
@@ -445,6 +453,8 @@ public interface IDesk : IKeyFiles
     // ---- Keys
     /// <summary>Look at these files, or without any at the usual place of this account. Nothing is changed or kept.</summary>
     Task<ImmutableArray<FoundThing>> Look(IReadOnlyList<string>? files);
+    /// <summary>Look for keys in this folder and in every folder inside it. Links are not followed.</summary>
+    Task<ImmutableArray<FoundThing>> LookInside(string folder);
     /// <param name="passphrases">The passphrases that the person typed, by the thing they belong to. Null as the answer is good, otherwise the thing whose passphrase is wrong.</param>
     Task<string?> TakeIn(IReadOnlyList<string> things, IReadOnlyDictionary<string, Secret> passphrases);
     /// <summary>The person doesn't choose from what <see cref="Look"/> found any more, so the content of those files goes from the memory.</summary>
@@ -466,6 +476,10 @@ public interface IDesk : IKeyFiles
     /// <param name="password">Null only for the public half.</param>
     /// <param name="evenOpen">Also where everybody can read the file, because the person agreed to <see cref="NoRightsProblem"/>.</param>
     Task<ImmutableArray<string>?> WriteFiles(KeyNow key, KeyFilesWanted wanted, Secret? passphrase, Secret? password, bool evenOpen = false);
+    /// <summary>Copy the key with its passphrases and all its files into another vault. It stays in this one. It leaves the vault, so that needs the password of this vault too.</summary>
+    /// <param name="path">The file of the other vault.</param>
+    /// <param name="withServers">The servers that it opens go along.</param>
+    Task<KeyCopyAnswer> CopyToVault(KeyNow key, string path, Secret itsPassword, Secret password, bool withServers);
     /// <summary>The passphrase that the vault keeps for this key. Null when the password of the vault is wrong.</summary>
     /// <param name="file">One of its original files. Empty for the one that the key works with.</param>
     Task<Secret?> ReadPassphrase(string key, Secret password, string file = "");

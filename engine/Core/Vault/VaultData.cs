@@ -89,6 +89,8 @@ public sealed record ServerEntry
     public string? Through { get; init; }
     /// <summary>A program on this server may ask for a key to go further on. The person is asked every time.</summary>
     public bool MayForward { get; init; }
+    /// <summary>When the key asks at this server. Null follows the key, as long as the person made no rule here.</summary>
+    public AskWhen? Ask { get; init; }
     /// <summary>Not null for a site where Git logs in. Nobody opens a terminal there.</summary>
     public GitAccount? Git { get; init; }
     /// <summary>Several entries can have one address, for example two accounts on a Git site. This one counts when only the address is used.</summary>

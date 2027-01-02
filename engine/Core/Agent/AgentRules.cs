@@ -27,13 +27,17 @@ public sealed record AgentView(IReadOnlyList<AgentKey> Keys, IReadOnlyList<Agent
         var all = entries.ToArray();
         return new(
             [.. all.Select(entry => entry.Current.Key is { PrivateFile: not null } key && PublicKey.TryReadBase64(key.Public, out var shown) && shown.IsKnown ? new AgentKey(entry.Id, key.Name, shown, key.Ask == AskWhen.EveryTime) : null).OfType<AgentKey>()],
-            [.. all.Select(entry => entry.Current.Server is { } server ? new AgentServer(entry.Id, server.Name, server.Login, server.Key, [.. server.HostKeys.Select(host => PublicKey.TryReadBase64(host.Public, out var trusted) ? trusted : null).OfType<PublicKey>()], server.MayForward) : null).OfType<AgentServer>()],
+            [.. all.Select(entry => entry.Current.Server is { } server ? new AgentServer(entry.Id, server.Name, server.Login, server.Key, [.. server.HostKeys.Select(host => PublicKey.TryReadBase64(host.Public, out var trusted) ? trusted : null).OfType<PublicKey>()], server.MayForward) { AsksEveryTime = server.Ask is { } rule ? rule == AskWhen.EveryTime : null } : null).OfType<AgentServer>()],
             gitKeys.ToHashSet());
     }
 }
 
 public sealed record AgentKey(string Id, string Name, PublicKey Public, bool AsksEveryTime);
-public sealed record AgentServer(string Id, string Name, string Login, string? Key, IReadOnlyList<PublicKey> HostKeys, bool MayForward);
+public sealed record AgentServer(string Id, string Name, string Login, string? Key, IReadOnlyList<PublicKey> HostKeys, bool MayForward)
+{
+    /// <summary>The rule of this server. Null follows the key.</summary>
+    public bool? AsksEveryTime { get; init; }
+}
 
 /// <summary>The program at the other end.</summary>
 /// <param name="Program">What the person knows, for example "Git" or "ssh". Information, never a proof.</param>
@@ -114,6 +118,8 @@ internal static class AgentRules
         about = about with { Verdict = AgentVerdict.Ask };
         if (exact is null) return about with { Reason = there.Length == 0 ? AgentReason.OtherServer : there.Any(server => server.Login == login) ? AgentReason.OtherKey : AgentReason.OtherLogin };
         if (!client.TellsForwarding) return about with { Reason = AgentReason.OldProgram };
-        return key.AsksEveryTime ? about with { Reason = AgentReason.KeyAsksEveryTime } : about with { Verdict = AgentVerdict.Quiet, Reason = AgentReason.OwnServer };
+        // One server can stand in the list twice, under two names. Nobody can tell which one was meant, so the one that asks counts.
+        bool asks = there.Where(server => server.Login == login && server.Key == key.Id).Any(server => server.AsksEveryTime ?? key.AsksEveryTime);
+        return asks ? about with { Reason = AgentReason.KeyAsksEveryTime } : about with { Verdict = AgentVerdict.Quiet, Reason = AgentReason.OwnServer };
     }
 }

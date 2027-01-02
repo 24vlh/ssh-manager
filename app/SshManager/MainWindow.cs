@@ -164,6 +164,9 @@ public sealed class MainWindow : AppShell
     /// <param name="files">Null looks at the usual place of this account.</param>
     internal async Task TakeIn(IReadOnlyList<string>? files) => Open(KeyPanels.TakeIn(this, await Desk.Look(files)));
 
+    /// <summary>Every key in this folder and in those inside it. Nothing enters the vault before the person says so.</summary>
+    internal async Task TakeInFrom(string folder) => Open(KeyPanels.TakeIn(this, await Desk.LookInside(folder), folder: folder));
+
     /// <summary>Git wants to reach a site that knows none of the keys.</summary>
     internal async Task AskAbout(GitSite site, Asker asker)
     {

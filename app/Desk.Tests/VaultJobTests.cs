@@ -185,6 +185,48 @@ public sealed class VaultJobTests : DeskTest
         Assert.Equal(["Home"], test.Good);
     }
 
+    /// <summary>A second vault, for example for the work. It gets what the key needs there, and nothing of its own is changed.</summary>
+    [Fact]
+    public async Task A_key_goes_into_another_vault_with_its_passphrase_and_its_servers()
+    {
+        string studio = Path.Combine(Stick, "Studio.sshvault");
+        var desk = Start();
+        await desk.Create(desk.FreePath("My keys"), Typed());
+        using var phrase = Typed("blue kettle");
+        var work = await desk.MakeKey("Work", KeyKind.Usual, phrase);
+        await desk.MakeKey("Gate", KeyKind.Usual, null);
+        foreach (var (who, name, key) in new[] { ("mira@203.0.113.20", "gate", "Gate"), ("mira@203.0.113.21:2222", "web", "Work"), ("leo@203.0.113.22", "known", "Work") })
+            using (var visit = desk.Visit(who)) visit.KeepForLater(key, name);
+        desk.Change(desk.Now.Places.First(place => place.Name == "web") with { Through = "gate" });
+        using (var there = Vault.Create(studio, Typed("green lamp by the door")))
+            there.Change(draft => { draft.Add(new KeyEntry { Name = "Work" }); draft.Add(new ServerEntry { Name = "web", Address = "other.example", Login = "mira" }); draft.Add(new ServerEntry { Name = "mine", Address = "203.0.113.22", Login = "leo" }); });
+
+        byte[] before = File.ReadAllBytes(studio);
+        Assert.Equal((true, false), await desk.CopyToVault(work, studio, Typed("green lamp by the door"), Typed("wrong password here"), true) is var first ? (first.IsPasswordWrong, first.IsItsPasswordWrong) : default);
+        Assert.Equal((false, true), await desk.CopyToVault(work, studio, Typed(), Typed(), true) is var second ? (second.IsPasswordWrong, second.IsItsPasswordWrong) : default);
+        await Refused(() => desk.CopyToVault(work, desk.Now.Vault!.Path, Typed(), Typed(), true));
+        await desk.BackUp(Stick, false);
+        Assert.Contains("for example a backup", await Refused(() => desk.CopyToVault(work, desk.Backups[0].Path, Typed(), Typed(), true)), StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(studio));
+
+        var copied = (await desk.CopyToVault(work, studio, Typed("green lamp by the door"), Typed(), true)).Copied!;
+        Assert.Equal(("Work 2", false), (copied.Name, copied.WasThere));
+        Assert.Equal(["gate", "web-2"], copied.Servers.Order());
+        Assert.Equal(["mine"], copied.Known);
+        // A second time nothing is doubled.
+        copied = (await desk.CopyToVault(work, studio, Typed("green lamp by the door"), Typed(), true)).Copied!;
+        Assert.Equal((true, 0), (copied.WasThere, copied.Servers.Count));
+        Assert.Contains(desk.Now.Keys, key => key.Id == work.Id);
+
+        // There it works with the passphrase that came along, and the server knows its way.
+        desk.Choose(studio);
+        Assert.True(await desk.Open(Typed("green lamp by the door")));
+        Assert.Equal(["Work", "Work 2"], desk.Now.Keys.Select(key => key.Name));
+        Assert.True(await desk.Try(desk.Now.Keys[1], null));
+        Assert.Equal(("mira@203.0.113.21", 2222, "Work 2", "gate"), desk.Now.Places.First(place => place.Name == "web-2") is var web ? (web.Who, web.Port, web.Key, web.Through) : default);
+        Assert.Equal(4, desk.Now.Places.Length);
+    }
+
     [Fact]
     public async Task Backups_that_open_with_the_old_password_can_go_once_a_new_one_has_everything()
     {

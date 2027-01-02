@@ -95,12 +95,16 @@ public sealed record LeftOut(string Path, Reason Reason);
 public sealed record FoundKeys(IReadOnlyList<FoundKey> Keys, IReadOnlyList<LeftOut> LeftOut) : IDisposable
 {
     public IReadOnlyList<FoundHalf> Halves { get; init; } = [];
+    /// <summary>Files that are no key at all. Only <see cref="KeyImport.LookInside"/> names them.</summary>
+    public IReadOnlyList<string> NoKeys { get; init; } = [];
     public void Dispose() { foreach (var key in Keys) key.Dispose(); }
 }
 
 public static class KeyImport
 {
     private const int MostFiles = 5000;
+    /// <summary>Whoever chooses a whole drive waits for minutes, and hears that it is too much instead.</summary>
+    public const int MostInside = 50_000;
     // Files that only lie in a cloud. Reading them would start a download.
     private const FileAttributes OnlyOnline = FileAttributes.Offline | (FileAttributes)0x40000 | (FileAttributes)0x400000;
 
@@ -108,11 +112,44 @@ public static class KeyImport
     public static FoundKeys Look(IEnumerable<string> paths, Vault? vault = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        var keys = new List<FoundKey>();
+        return Look([.. paths.SelectMany(Files).Take(MostFiles).Distinct()], [], vault);
+    }
+
+    /// <summary>Find the private keys in a folder and in all folders inside it. Nothing on the PC is changed.</summary>
+    public static FoundKeys LookInside(string folder, Vault? vault = null)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        if (!Directory.Exists(folder)) throw new Problem(Reason.CannotRead, Path.GetFileName(folder));
+        var files = new List<string>();
         var left = new List<LeftOut>();
+        var next = new Stack<string>([Path.GetFullPath(folder)]);
+        while (next.TryPop(out string? at))
+        {
+            try
+            {
+                files.AddRange(Files(at));
+                // A link leads out of the folder, or in a circle. A folder of OneDrive has the same attribute and is no link.
+                foreach (var inside in new DirectoryInfo(at).EnumerateDirectories().OrderByDescending(one => one.Name, StringComparer.OrdinalIgnoreCase))
+                    if ((inside.Attributes & FileAttributes.ReparsePoint) == 0 || inside.LinkTarget is null) next.Push(inside.FullName);
+            }
+            // The chosen folder has to open. One inside it that doesn't is named.
+            catch (Exception error) when (error is Problem or IOException or UnauthorizedAccessException)
+            {
+                if (files.Count == 0 && next.Count == 0 && left.Count == 0 && at == Path.GetFullPath(folder)) throw error as Problem ?? new Problem(Reason.CannotRead, Path.GetFileName(at), error);
+                left.Add(new(at, Reason.CannotRead));
+            }
+            if (files.Count > MostInside) throw new Problem(Reason.TooLarge, Path.GetFileName(folder));
+        }
+        var found = Look([.. files], left, vault);
+        var named = found.Keys.SelectMany(key => new[] { key.Path, key.Path + ".pub" }).Concat(found.Halves.Select(half => half.Path)).Concat(found.LeftOut.Select(one => one.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return found with { NoKeys = [.. files.Where(file => !named.Contains(file))] };
+    }
+
+    private static FoundKeys Look(string[] all, List<LeftOut> left, Vault? vault)
+    {
+        var keys = new List<FoundKey>();
         var kept = vault?.Entries.Where(entry => entry.Current.Key is { PrivateFile: not null }).ToArray() ?? [];
         var halves = new List<FoundHalf>();
-        string[] all = [.. paths.SelectMany(Files).Take(MostFiles).Distinct()];
         foreach (string path in all)
         {
             if (path.EndsWith(".pub", StringComparison.OrdinalIgnoreCase)) continue;

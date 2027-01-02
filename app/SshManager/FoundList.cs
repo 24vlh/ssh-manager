@@ -46,7 +46,7 @@ internal sealed class FoundList
         foreach (var thing in things.Where(thing => thing.State == FoundState.Known)) yield return new PanelLine(thing.IsServer ? "server" : "key", thing.Name, thing.Detail);
         var rest = things.Where(thing => thing.State == FoundState.NotAKey).ToArray();
         if (rest.Length > 0)
-            yield return new Disclosure(Count("{0} file was left out", "{0} files were left out", rest.Length), T("Hide them"), new Stack([.. rest.Select(thing => new PanelLine("file", thing.Name, thing.Detail))]));
+            yield return new Disclosure(Count("{0} file was left out", "{0} files were left out", rest.Sum(thing => thing.Files)), T("Hide them"), new Stack([.. rest.Select(thing => new PanelLine("file", thing.Name, thing.Detail))]));
     }
 
     /// <summary>The main button. It is off while nothing is ticked.</summary>

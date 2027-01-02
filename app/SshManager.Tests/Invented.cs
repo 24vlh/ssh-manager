@@ -171,6 +171,9 @@ internal sealed partial class Invented : IDesk
     private static DateTime Day(int days) => DateTime.Today.AddDays(days);
     // What happens in front of the person happens at this minute. With the real one no two pictures of a screen would be the same.
     private static DateTime Moment => At(0, 10, 30);
+    /// <summary>One server asks each time, although its key doesn't.</summary>
+    public static Desk OwnRule => Usual with { Places = [.. Usual.Places.Select(place => place.Name == "backup" ? place with { AsksEachTime = true } : place)] };
+
     private static DateTime At(int days, int hour, int minute) => Day(days).AddHours(hour).AddMinutes(minute);
 
     /// <summary>The fields for a folder ask this computer and never the one on which the checks run. So they say the same everywhere.</summary>
@@ -178,6 +181,7 @@ internal sealed partial class Invented : IDesk
     {
         var computer = new InventedDrives().Drive("C:", 61L << 30).Drive("D:", 410L << 30).Drive("E:", 118L << 30).Drive("F:", 12L << 30);
         foreach (string there in new[] { DiskFolder, Profile + @"\Documents", @"D:\Vaults", @"D:\Backups", @"D:\Keys", @"D:\Code\Client", @"D:\Code\shop", @"D:\Code\studio", @"E:\Backups", StickFolder }) computer.Folder(there);
+        computer.File(@"D:\Vaults\Studio.sshvault", 40_000);
     }
 
     /// <summary>Another state, for a picture.</summary>
@@ -329,6 +333,13 @@ internal sealed partial class Invented : IDesk
         return files is null ? OnThisPc : Dropped;
     }
 
+    public string LookedInside { get; private set; } = "";
+    public Task<ImmutableArray<FoundThing>> LookInside(string folder)
+    {
+        LookedInside = folder;
+        return Look([folder]);
+    }
+
     public async Task<string?> TakeIn(IReadOnlyList<string> things, IReadOnlyDictionary<string, Secret> passphrases)
     {
         await Work();
@@ -388,6 +399,18 @@ internal sealed partial class Invented : IDesk
         if (password is null || Text(password) != Password) return null;
         MayWrite(evenOpen);
         return wanted.Form == KeyForm.Putty ? [wanted.Name.Length > 0 ? name : name + ".ppk"] : wanted.WithHalf ? [name, name + ".pub"] : [name];
+    }
+
+    /// <summary>The path of the other vault, and whether the servers go along.</summary>
+    public (string Path, bool WithServers)? CopiedTo { get; private set; }
+    public const string OtherPassword = "green lamp by the door";
+    public async Task<KeyCopyAnswer> CopyToVault(KeyNow key, string path, Secret itsPassword, Secret password, bool withServers)
+    {
+        await Work();
+        if (Text(password) != Password) return new(true, false);
+        if (Text(itsPassword) != OtherPassword) return new(false, true);
+        CopiedTo = (path, withServers);
+        return new(false, false, "Studio", new(key.Name, false, withServers ? [.. key.Opens] : [], []));
     }
 
     /// <summary>Of which of its files the passphrase was read last.</summary>

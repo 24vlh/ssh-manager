@@ -343,6 +343,13 @@ public sealed class ServerJobTests : DeskTest
         desk.Change(place with { Name = "nas", Key = "Work", MayHandOn = true });
         Assert.Equal(("nas", "Work", true, PlaceState.NotTried), (desk.Now.Places[0].Name, desk.Now.Places[0].Key, desk.Now.Places[0].MayHandOn, desk.Now.Places[0].State));
         Assert.NotNull(desk.Now.Places[0].Trusted);
+        // A rule of its own comes, stays over a lock, and goes again.
+        Assert.Null(desk.Now.Places[0].AsksEachTime);
+        foreach (bool? rule in new bool?[] { true, false, null })
+        {
+            desk.Change(desk.Now.Places[0] with { AsksEachTime = rule });
+            Assert.Equal(rule, desk.Now.Places[0].AsksEachTime);
+        }
         desk.Change(desk.Now.Places[0] with { Who = "mira@localhost" });
         Assert.Null(desk.Now.Places[0].Trusted);
         using (var visit = desk.Visit(desk.Now.Places[0])) Assert.IsType<FirstTime>(await visit.Go(default));
