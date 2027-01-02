@@ -18,6 +18,11 @@ public sealed class WindowQuestions : IQuestions
         if (window is { } open) await Questions.Locked(open.Desk, asker, where, key).Ask(stop).ConfigureAwait(false);
     }
 
+    public async Task LockedKey(Asker asker, string where, string key, string id, CancellationToken stop)
+    {
+        if (window is { } open) await Questions.Unlock(open.Desk, asker, where, key, id).Ask(stop).ConfigureAwait(false);
+    }
+
     public async Task Passphrase(Asker asker, string? where, string key, Func<Secret, bool, Task<bool>> isRight, CancellationToken stop) =>
         await Questions.Passphrase(key, asker, where, async (typed, keep) =>
         {

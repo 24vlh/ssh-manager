@@ -341,6 +341,16 @@ internal sealed partial class Invented : IDesk
         return key.Protection != Protection.Asked || passphrase is not null && Text(passphrase) == Passphrase;
     }
 
+    public void LockKey(string id) => Change(Now.Keys.First(key => key.Id == id) with { IsLocked = true });
+
+    public async Task<bool> UnlockKey(string id, Secret password)
+    {
+        await Work();
+        if (Text(password) != Password) return false;
+        Change(Now.Keys.First(key => key.Id == id) with { IsLocked = false });
+        return true;
+    }
+
     public void Change(KeyNow key) => Set(Now with { Keys = [.. Now.Keys.Select(own => own.Id == key.Id ? key : own)] });
 
     public Action Remove(string id)

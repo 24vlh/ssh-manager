@@ -10,7 +10,7 @@ public enum AgentReason
     // Asks
     KeyAsksEveryTime, OtherServer, OtherLogin, OtherKey, OldProgram, ServerNotNamed, Forwarded, FirstGitSignature,
     // Refused
-    NotAllowedToForward, NotALogin, NotForGit, WrongSession, BrokenConnection, UnknownKey, TooWeak, AskedRecently, Denied, GaveUp, NoPassphrase, Paused, Locked, SwitchedOff, CannotSign
+    NotAllowedToForward, NotALogin, NotForGit, WrongSession, BrokenConnection, UnknownKey, TooWeak, AskedRecently, Denied, GaveUp, NoPassphrase, Paused, Locked, KeyLocked, SwitchedOff, CannotSign
 }
 
 /// <summary>What the agent knows without the vault: names and public parts. The same stands readable in the SSH configuration.</summary>

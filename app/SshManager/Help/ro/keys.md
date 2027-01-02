@@ -15,6 +15,10 @@ O cheie merge singură la serverele ei. Pentru alt server, alt utilizator sau un
 
 **Permite până blochez** contează doar pentru cheia, serverul și programul din întrebare și se termină când se blochează seiful. Pentru semnături contează pentru cheie și pentru Windows sau pentru Linux-ul în care merge Git.
 
+## Blochează o singură cheie
+
+**Blochează această cheie** din meniul unei chei o ia imediat de la orice program, iar celelalte merg mai departe. Rămâne blocată, și după ce închizi și deschizi seiful, până o deblochezi cu parola seifului. Un fișier al acestei chei din afara seifului sau o copie ținută de alt agent merge în continuare.
+
 ## Scoate o cheie
 
 În meniul unei chei este **Obține-o ca fișier…**. Primești fișierul original sau unul pentru PuTTY. Se cere parola seifului: cât timp seiful este deschis cheile merg, dar niciuna nu iese din el fără parolă.

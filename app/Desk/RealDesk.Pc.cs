@@ -338,6 +338,28 @@ public sealed partial class RealDesk
         finally { asking.Release(); }
     }
 
+    public async Task<bool> UnlockKey(Judgement what, AgentClient client, CancellationToken stop)
+    {
+        string id = what.Key!.Id;
+        bool IsReady() => vault?.Find(id)?.Current.Key is { IsLocked: false };
+        // A lock of the vault ends the question, because the password would unlock nothing any more.
+        var untilLocked = Volatile.Read(ref unlocked).Token;
+        if (vault is null) return false;
+        using var ends = CancellationTokenSource.CreateLinkedTokenSource(stop, untilLocked);
+        try
+        {
+            await asking.WaitAsync(ends.Token).ConfigureAwait(false);
+            try
+            {
+                // The question before this one may have unlocked it.
+                if (!IsReady()) await questions.LockedKey(AskerOf(client), what.IsGit ? "" : Where(what), what.Key.Name, id, ends.Token).ConfigureAwait(false);
+            }
+            finally { asking.Release(); }
+        }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested) { }
+        return IsReady();
+    }
+
     public async Task<AgentAnswer> Ask(Judgement what, AgentClient client, CancellationToken stop)
     {
         await asking.WaitAsync(stop).ConfigureAwait(false);

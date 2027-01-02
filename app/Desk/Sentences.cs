@@ -151,6 +151,7 @@ internal static class Sentences
         AgentReason.GaveUp => T("The program ended before you answered"),
         AgentReason.AskedRecently => T("You had said no before"),
         AgentReason.Locked => T("The vault was locked"),
+        AgentReason.KeyLocked => T("You had locked this key"),
         AgentReason.Paused => T("Windows was locked"),
         AgentReason.SwitchedOff => T("You had switched this Linux off"),
         AgentReason.NoPassphrase => T("Its passphrase was missing"),

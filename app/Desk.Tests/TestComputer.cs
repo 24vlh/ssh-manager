@@ -199,6 +199,15 @@ internal sealed class TestPerson : IQuestions
         if (WhenLocked is not null) await WhenLocked();
     }
 
+    public Func<string, Task>? WhenKeyLocked { get; set; }
+
+    public async Task LockedKey(Asker asker, string where, string key, string id, CancellationToken stop)
+    {
+        Asked.Enqueue($"locked key: {asker.Words}, {where}, {key}");
+        if (Looks is not null) await Looks(stop);
+        if (WhenKeyLocked is not null) await WhenKeyLocked(id);
+    }
+
     public async Task Passphrase(Asker asker, string? where, string key, Func<Secret, bool, Task<bool>> isRight, CancellationToken stop)
     {
         Asked.Enqueue($"passphrase: {asker.Words}, {where}, {key}");

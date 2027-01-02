@@ -173,7 +173,16 @@ internal static class Program
         Check(Asked is [{ IsVisible: true }], "The question doesn't show.");
     }
 
-    private static System.Windows.Window[] Asked => [.. Application.Current.Windows.Cast<System.Windows.Window>().Where(window => window.GetType().Name == "QuestionWindow")];
+    /// <summary>The same question, from the menu of the key or because a program wants it.</summary>
+    private static void AsksForKey(Screen screen, Asker? asker)
+    {
+        Show(screen, Invented.Usual);
+        Of(screen).Desk.LockKey(KeyOf(screen, "Work").Id);
+        screen.Page(T("Keys"));
+        Asks(screen, () => Questions.Unlock(Of(screen).Desk, asker, asker is null ? "" : "web-1", "Work", KeyOf(screen, "Work").Id).Ask());
+    }
+
+    internal static System.Windows.Window[] Asked => [.. Application.Current.Windows.Cast<System.Windows.Window>().Where(window => window.GetType().Name == "QuestionWindow")];
 
     /// <summary>Take the question away that a screen has asked. It ignores a press that comes too early, also this one, so it is tried until it is gone.</summary>
     internal static void Unasked(Action<TimeSpan> wait)
@@ -332,6 +341,8 @@ internal static class Program
         Add("KeyForGitWorks", screen => { ToKeys(screen); Of(screen).Open(GitUse.Make(Of(screen), KeyOf(screen, "GitHub"), true)); screen.Press(T("Save and try it")); screen.Wait(600); });
         Add("KeyRemoved", screen => { ToKeys(screen); _ = KeyPanels.Remove(Of(screen), KeyOf(screen, "Work")); screen.Wait(300); });
         Add("GetFiles", screen => { ToKeys(screen); Of(screen).Open(KeyPanels.GetFiles(Of(screen), KeyOf(screen, "Work"))); });
+        Add("KeyLocked", screen => { Show(screen, Invented.Usual); Of(screen).Desk.LockKey(KeyOf(screen, "Work").Id); screen.Page(T("Keys")); screen.Wait(200); screen.Press(T("More for {0}", "Work")); screen.Wait(300); });
+        Add("KeyUnlock", screen => AsksForKey(screen, null));
         Add("KeyWritten", screen =>
         {
             ToKeys(screen);
@@ -347,6 +358,7 @@ internal static class Program
 
         // Small windows
         Add("AskLocked", screen => { Show(screen, Invented.Locked); Asks(screen, () => Questions.Locked(Of(screen).Desk, Shop, "GitHub", "GitHub").Ask()); });
+        Add("AskKeyLocked", screen => AsksForKey(screen, Terminal));
         Add("AskNoKey", screen => Asks(screen, () => Of(screen).AskAbout(Codeberg(screen), Shop)));
         Add("AskPassphrase", screen => Asks(screen, () => Questions.Passphrase("Work", Terminal, "web-1", (_, _) => Task.FromResult(false)).Ask()));
         Add("AskProof", screen => Asks(screen, () => Questions.Passphrase("Work", new("SSH Manager", ""), null, (_, _) => Task.FromResult(false)).Ask()));

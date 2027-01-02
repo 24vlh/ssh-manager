@@ -23,7 +23,7 @@ internal sealed class KeysPage
         this.window = window;
         list.AddColumn(T("Key"), _ => new RecordTitle("key"), (cell, key) => (cell.Title, cell.Detail) = (key.Name, key.Kind)).SortBy(key => key.Name).Width = 1.2;
         list.AddText(T("Opens"), Opens).Width = 1.3;
-        list.AddColumn(T("Protection"), key => key.IsPublicOnly ? new RowState { Label = T("Only the public half"), Detail = T("It opens nothing"), State = State.Inactive } : (key.Protection, key.LiesAt.Length > 0) switch
+        list.AddColumn(T("Protection"), key => key.IsPublicOnly ? new RowState { Label = T("Only the public half"), Detail = T("It opens nothing"), State = State.Inactive } : key.IsLocked ? Locked(key) : (key.Protection, key.LiesAt.Length > 0) switch
         {
             (Protection.None, true) => new RowState { Label = T("Unprotected file here"), Detail = T("Every program can read it"), State = State.Caution },
             (_, true) => new RowState { Label = T("The vault and a passphrase"), Detail = T("Its file here is protected too"), State = State.Active },
@@ -42,6 +42,11 @@ internal sealed class KeysPage
         tools = new Ends(search, new Cluster(Add.Button(), make.Button(Look.Main)));
         page.Tools = new Stack(Say.NoDrop(window), tools);
     }
+
+    /// <summary>The lock holds for the key in the vault. An open file of it on this PC goes past that, so the row says so.</summary>
+    private static RowState Locked(KeyNow key) => key.LiesAt.Length > 0 && key.Protection == Protection.None
+        ? new() { Label = T("Locked, but its file lies here"), Detail = T("Every program can read it"), State = State.Caution }
+        : new() { Label = T("Locked"), Detail = T("No program gets it"), State = State.Inactive };
 
     private static string Opens(KeyNow key) => (key.Opens.IsEmpty, key.Signs) switch
     {
@@ -66,6 +71,8 @@ internal sealed class KeysPage
         new Command(T("Copy the public key"), () => { Clipboard.SetText(window.Desk.PublicLine(key.Name)); }, "copy", "Ctrl+C"),
         new Command(T("Compare it…"), () => { window.Open(FilePanels.Compare(window, new(key.Name, key.Kind, key.Fingerprint, key.Comment), window.Panel)); }, "compare") { IsHidden = key.Fingerprint.Length == 0 },
         new Command(T("Check that it works"), () => KeyPanels.Check(window, key), "signature") { IsHidden = key.IsPublicOnly },
+        key.IsLocked ? new Command(T("Unlock this key…"), () => { _ = Questions.Unlock(window.Desk, null, "", key.Name, key.Id).Ask(); }, "lock") { IsHidden = key.IsPublicOnly }
+            : new Command(T("Lock this key"), () => window.Desk.LockKey(key.Id), "lock") { IsHidden = key.IsPublicOnly },
         .. GitUse.Commands(window, key),
         new Command(T("Get it as a file…"), () => { window.Open(KeyPanels.GetFiles(window, key)); }, "exportFile") { IsHidden = key.IsPublicOnly },
         new Command(T("Save it as a file…"), () => KeyPanels.SaveHalf(window, key), "exportFile") { IsHidden = !key.IsPublicOnly },

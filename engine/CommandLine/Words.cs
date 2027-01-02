@@ -89,6 +89,7 @@ internal static class Words
         AgentReason.NoPassphrase => "no passphrase",
         AgentReason.Paused => "Windows is locked",
         AgentReason.Locked => "the vault is locked",
+        AgentReason.KeyLocked => "this key is locked",
         _ => "the key can't sign"
     };
 

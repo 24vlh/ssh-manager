@@ -34,7 +34,7 @@ internal static class Review
     private static string Called(Accent colour) => colour.ToString().ToLowerInvariant();
 
     // A menu may close when the colours change, so these screens are opened again for each look.
-    internal static readonly string[] Menus = ["AddMenu", "ServerMenu", "KeyMenu", "FileMenu", "PlaceMenu", "LinuxKeyMenu", "LinuxPlaceMenu", "VaultsMenu", "ClockMenu"];
+    internal static readonly string[] Menus = ["AddMenu", "ServerMenu", "KeyMenu", "KeyLocked", "FileMenu", "PlaceMenu", "LinuxKeyMenu", "LinuxPlaceMenu", "VaultsMenu", "ClockMenu"];
     // Settings names the look and the colour when it opens.
     private static readonly string[] Again = [.. Menus, "Settings"];
     // As high as beside another window on a usual screen. A menu has room then, because only the window is in the picture.

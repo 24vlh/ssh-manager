@@ -53,7 +53,7 @@ public sealed partial class RealDesk
             all.Add(new(entry.Id, NameOf(entries, entry.Id), known is null ? T("Kind not known yet") : Sentences.Of(known), Opens(entries, here, entry.Id), signs.Contains(entry.Id), ProtectionOf(open, key),
                 here.Used.TryGetValue(entry.Id, out var at) ? at : null, liesHere.FirstOrDefault(file => file.Entry == entry.Id)?.Path ?? "")
             {
-                Fingerprint = known?.Fingerprint ?? "", Comment = key.Comment, Added = key.Added.LocalDateTime, AsksEachTime = key.Ask == AskWhen.EveryTime, IsInBackup = kept.Contains(entry.Id),
+                Fingerprint = known?.Fingerprint ?? "", Comment = key.Comment, Added = key.Added.LocalDateTime, AsksEachTime = key.Ask == AskWhen.EveryTime, IsLocked = key.IsLocked, IsInBackup = kept.Contains(entry.Id),
                 IsPublicOnly = !key.IsWhole, Files = FilesOf(open, key)
             });
         }
@@ -279,6 +279,22 @@ public sealed partial class RealDesk
         });
     });
 
+    public void LockKey(string id) => DoNow(() =>
+    {
+        var open = Open();
+        var entry = Find(open, id);
+        open.Change(draft => draft.Change(entry, entry.Current.Key! with { IsLocked = true }));
+    });
+
+    public Task<bool> UnlockKey(string id, Secret password) => Do(() =>
+    {
+        var open = Open();
+        if (!Knows(open, password)) return false;
+        var entry = Find(open, id);
+        if (entry.Current.Key is { IsLocked: true } key) open.Change(draft => draft.Change(entry, key with { IsLocked = false }));
+        return true;
+    });
+
     public Task<bool> Try(KeyNow key, Secret? passphrase) => Do(() =>
     {
         ArgumentNullException.ThrowIfNull(key);
@@ -416,6 +432,7 @@ public sealed partial class RealDesk
         var open = Open();
         var key = open.Find(entry.Id)?.Current.Key ?? throw new Problem(Reason.Missing, T("The key"));
         if (key.PrivateFile is not { } file) throw new Problem(Reason.Missing, key.Name);
+        if (key.IsLocked) throw new DeskProblem(T("You have locked the key {0}. Unlock it first, in its menu on the page Keys.", key.Name));
         using var bytes = open.Read(file.Blob);
         var read = KeyFile.Read(bytes.Bytes) ?? throw new Problem(Reason.NotAKey, key.Name);
         if (!read.IsEncrypted) return read.Open();

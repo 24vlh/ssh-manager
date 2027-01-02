@@ -111,6 +111,8 @@ public sealed record KeyNow(string Id, string Name, string Kind, ImmutableArray<
     public string Comment { get; init; } = "";
     public DateTime Added { get; init; }
     public bool AsksEachTime { get; init; }
+    /// <summary>The person locked this one by itself. No program gets it, also while the vault is open.</summary>
+    public bool IsLocked { get; init; }
     public bool IsInBackup { get; init; } = true;
     /// <summary>The vault has only the public half. It is good for knowing the key again and opens nothing.</summary>
     public bool IsPublicOnly { get; init; }
@@ -427,6 +429,10 @@ public interface IDesk : IKeyFiles
     Task<KeyNow> MakeKey(string name, KeyKind kind, Secret? passphrase, string? comment = null);
     /// <summary>Its name, its comment and whether it asks each time.</summary>
     void Change(KeyNow key);
+    /// <summary>From now on no program gets this key, until <see cref="UnlockKey"/>.</summary>
+    void LockKey(string id);
+    /// <summary>Programs get the key again. False when this isn't the password of the vault.</summary>
+    Task<bool> UnlockKey(string id, Secret password);
     /// <summary>Open the key once and sign with it. That shows that the vault gives it back whole, and that both halves belong together. False when it needs a passphrase or this one is wrong.</summary>
     Task<bool> Try(KeyNow key, Secret? passphrase);
     /// <summary>Remove a key or a place. The answer takes it back.</summary>
@@ -520,6 +526,9 @@ public interface IQuestions
     /// <summary>A program needs a key while the vault is locked. The window opens the vault with <see cref="IDesk.Open"/>.</summary>
     /// <param name="where">The name of the server or the site.</param>
     Task Locked(Asker asker, string where, string key, CancellationToken stop);
+    /// <summary>A program needs a key that the person locked by itself. The window unlocks it with <see cref="IDesk.UnlockKey"/>.</summary>
+    /// <param name="id">The entry of that key.</param>
+    Task LockedKey(Asker asker, string where, string key, string id, CancellationToken stop);
     /// <summary>The key has a passphrase that the vault doesn't have.</summary>
     /// <param name="where">The server, empty for a signature, or null when the key only proves itself before its file on this PC goes.</param>
     /// <param name="isRight">Whether it opens the key. The second one says that the vault keeps it from now on.</param>

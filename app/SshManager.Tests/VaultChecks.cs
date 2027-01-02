@@ -131,6 +131,31 @@ internal static class VaultChecks
             var now = main.Desk.Now.Keys.First(key => key.Id == home.Id);
             Equal(("Desk at home", !before, home.Fingerprint), (now.Name, now.AsksEachTime, now.Fingerprint), "The key is not what was saved");
         }),
+        ("One key is locked in its menu, and only the password of the vault unlocks it", () =>
+        {
+            using var window = new TestWindow(make(Invented.Usual, default));
+            var main = (MainWindow)window.Window;
+            KeyNow Work() => main.Desk.Now.Keys.First(key => key.Name == "Work");
+            Command Entry(string label) => KeysPage.Commands(main, Work()).First(one => one?.Words == label);
+            window.Steps.Page("Keys");
+            _ = Entry("Lock this key").Run();
+            window.Until(() => Work().IsLocked && Says(window, "No program gets it"), "The list doesn't say that the key is locked.");
+            Check(main.Desk.Now.Keys.Count(key => key.IsLocked) == 1 && main.Desk.Now.IsOpen, "More than this key was locked.");
+            _ = Entry("Unlock this key…").Run();
+            window.Until(() => Program.Asked is [{ IsVisible: true }], "Nobody asks for the password.");
+            var question = Program.Asked[0];
+            void Answer(string words)
+            {
+                Parts<PasswordBox>(question).First().Password = words;
+                var button = Parts<Button>(question).First(one => one.Content as string == "Unlock the key");
+                // A question ignores a press that comes too early.
+                window.Until(() => { if (button.IsEnabled) button.RaiseEvent(new(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); return Program.Asked.Length == 0 || Parts<SecretField>(question).First().Error.Length > 0; }, "The question doesn't answer.");
+            }
+            Answer("not the password");
+            Check(Work().IsLocked && Program.Asked.Length == 1, "A wrong password unlocked the key.");
+            Answer(Invented.Password);
+            window.Until(() => !Work().IsLocked && Program.Asked.Length == 0 && !Says(window, "No program gets it"), "The key is still locked.");
+        }),
         ("A key says who used it, and refused requests can be seen alone", () =>
         {
             using var window = new TestWindow(make(Invented.Stopped, default));

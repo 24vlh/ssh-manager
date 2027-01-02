@@ -630,6 +630,7 @@ public sealed partial class RealDesk
         {
             Add(T("Name"), key.Name, otherKey.Name);
             Add(T("Asks each time"), YesNo(key.Ask == AskWhen.EveryTime), YesNo(otherKey.Ask == AskWhen.EveryTime));
+            Add(T("Locked"), YesNo(key.IsLocked), YesNo(otherKey.IsLocked));
             Add(T("Passphrase"), key.Passphrase is null ? T("typed by you") : T("kept"), otherKey.Passphrase is null ? T("typed by you") : T("kept"));
         }
         if (here.Server is { } server && there.Server is { } otherServer)

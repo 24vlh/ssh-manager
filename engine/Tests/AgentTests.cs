@@ -13,7 +13,7 @@ public sealed class AgentTests : Samples, IAgentOwner
     private static readonly AgentClient Ssh = new("ssh", "Windows", true), Old = new("ssh", "CentOS", false), Bridge = new("", "Windows", false) { IsBridge = true };
     private readonly FakeTimeProvider time = new();
     private readonly Agent agent;
-    private readonly Vault vault;
+    private Vault vault;
     private readonly PrivateKey home = PrivateKey.NewEd25519(), other = Made.Rsa(3072), homeHost = PrivateKey.NewEd25519(), nasHost = Made.Ecdsa(384), strange = PrivateKey.NewEcdsa();
     private readonly string homeId, otherId;
     private string? GitKey { set => gitKeys = value is null ? [] : [value]; }
@@ -32,6 +32,15 @@ public sealed class AgentTests : Samples, IAgentOwner
     private int unlocked, phrases;
 
     Task<bool> IAgentOwner.Unlock(Judgement what, AgentClient client, CancellationToken stop) { unlocked++; if (unlocks) locked = false; return Task.FromResult(unlocks); }
+    Task<bool> IAgentOwner.UnlockKey(Judgement what, AgentClient client, CancellationToken stop)
+    {
+        keysAsked++;
+        if (unlocksKey) LockHome(false);
+        return Task.FromResult(unlocksKey);
+    }
+    private bool unlocksKey;
+    private int keysAsked;
+    private void LockHome(bool isLocked) => vault.Change(draft => draft.Change(vault.Find(homeId)!, vault.Find(homeId)!.Current.Key! with { IsLocked = isLocked }));
     Task<AgentAnswer> IAgentOwner.Ask(Judgement what, AgentClient client, CancellationToken stop) { Asked.Add(what); return WhenAsked?.Invoke(stop) ?? Task.FromResult(Answer); }
     /// <summary>What happens while a question is open. Without it the answer comes at once.</summary>
     private Func<CancellationToken, Task<AgentAnswer>>? WhenAsked { get; set; }
@@ -548,6 +557,42 @@ public sealed class AgentTests : Samples, IAgentOwner
         Assert.Equal(AgentReason.Paused, Last);
         using var connection = Connect();
         Assert.Equal([12, 0, 0, 0, 0], connection.Say([11]));
+    }
+
+    [Fact]
+    public void A_key_locked_by_itself_signs_nothing_until_it_is_unlocked()
+    {
+        // It was in use a moment ago, so an opened copy of it lies in memory.
+        Assert.True(LogsIn(homeHost, home, "alex"));
+        LockHome(true);
+        Assert.False(LogsIn(homeHost, home, "alex"));
+        Assert.Equal((AgentReason.KeyLocked, 1), (Last, keysAsked));
+        Assert.False(LogsIn(homeHost, home, "alex"));
+        Assert.Equal((AgentReason.AskedRecently, 1), (Last, keysAsked));
+        // The other key goes on as before.
+        Answer = AgentAnswer.Once;
+        Assert.True(LogsIn(strange, other, "alex"));
+        // The vault was closed and opened in between.
+        vault.Dispose();
+        vault = Open(VaultPath);
+        agent.Forget();
+        agent.AskAgain();
+        Assert.False(LogsIn(homeHost, home, "alex"));
+        Assert.Equal((AgentReason.KeyLocked, 2), (Last, keysAsked));
+        agent.AskAgain();
+        unlocksKey = true;
+        Assert.True(LogsIn(homeHost, home, "alex"));
+        Assert.True(LogsIn(homeHost, home, "alex"));
+        Assert.Equal(3, keysAsked);
+    }
+
+    [Fact]
+    public void A_key_that_is_locked_during_a_question_signs_nothing()
+    {
+        Answer = AgentAnswer.Once;
+        WhenAsked = _ => { LockHome(true); return Task.FromResult(AgentAnswer.Once); };
+        Assert.False(LogsIn(strange, home, "alex"));
+        Assert.Equal(AgentReason.KeyLocked, Last);
     }
 
     [Fact]

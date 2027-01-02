@@ -136,6 +136,41 @@ public sealed class PcJobTests : DeskTest
     }
 
     [Fact]
+    public async Task A_key_locked_by_itself_is_there_for_nobody_until_the_password_unlocks_it()
+    {
+        var server = Serve("mira");
+        var desk = await Opened("Home");
+        server.Let(desk.PublicLine("Home"));
+        await desk.Change(desk.Now.Pc with { Windows = true });
+        using (var visit = desk.Visit($"mira@127.0.0.1:{server.Port}")) await visit.Trust(((FirstTime)await visit.Go(default)).Key, default);
+        await desk.Settled;
+        (int Code, string Said) Ssh() => Pc.Run(Pc.Ssh!, Folder, "127.0.0.1", "echo", "HERE");
+        KeyNow Home() => desk.Now.Keys.Single(key => key.Name == "Home");
+        Assert.Equal((0, "HERE\n"), Ssh());
+        await desk.MakeKey("Other", KeyKind.Usual, null);
+        desk.LockKey(Home().Id);
+        Assert.Equal((true, false), (Home().IsLocked, desk.Now.Keys.Single(key => key.Name == "Other").IsLocked));
+        Assert.NotEqual(0, Ssh().Code);
+        Assert.Equal("locked key: Git, 127.0.0.1, Home", Assert.Single(Person.Asked));
+        // The app itself gets it no more than another program does.
+        Assert.Contains("You have locked the key Home", (await Assert.ThrowsAsync<DeskProblem>(() => desk.Try(Home(), null))).Message);
+        // A new name leaves the lock alone, and so does closing the vault.
+        desk.Change(Home() with { Comment = "mine" });
+        desk.Lock();
+        Assert.True(await desk.Open(Typed()));
+        Assert.True(Home().IsLocked);
+        Assert.False(await desk.UnlockKey(Home().Id, Typed("wrong words on paper")));
+        Assert.True(Home().IsLocked);
+        desk.AskAgain();
+        Person.WhenKeyLocked = async id => Assert.True(await desk.UnlockKey(id, Typed()));
+        Assert.Equal((0, "HERE\n"), Ssh());
+        Assert.False(Home().IsLocked);
+        int before = Person.Asked.Count;
+        Assert.Equal((0, "HERE\n"), Ssh());
+        Assert.Equal(before, Person.Asked.Count);
+    }
+
+    [Fact]
     public async Task A_no_counts_for_a_while_and_can_be_taken_back()
     {
         var server = Serve("mira");

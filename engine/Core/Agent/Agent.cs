@@ -27,6 +27,9 @@ public interface IAgentOwner
     /// <summary>Ask for the password of the vault, because this request needs a key. False means "not now".</summary>
     Task<bool> Unlock(Judgement what, AgentClient client, CancellationToken stop);
 
+    /// <summary>Ask for the password of the vault, because the person locked this one key. False means "not now", and so does whoever can't ask.</summary>
+    Task<bool> UnlockKey(Judgement what, AgentClient client, CancellationToken stop) => Task.FromResult(false);
+
     /// <summary>Ask whether a key may be used.</summary>
     Task<AgentAnswer> Ask(Judgement what, AgentClient client, CancellationToken stop);
 
@@ -244,6 +247,12 @@ public sealed class Agent(IAgentOwner owner, TimeProvider? time = null)
             what = AgentRules.Judge(owner.View, key = now, data, bindings, client);
             if (what.Verdict == AgentVerdict.Refuse) return Refused(what, client);
         }
+        byte[] KeyLocked() => Refused(what with { Verdict = AgentVerdict.Refuse, Reason = AgentReason.KeyLocked }, client);
+        if (IsLocked(key))
+        {
+            if (isSilenced) return Silent();
+            if (!await owner.UnlockKey(what, client, stop).ConfigureAwait(false)) { Deny(about); return KeyLocked(); }
+        }
         // The question of Git names the place and the key, whatever program is above it.
         string permission = what.IsGit ? string.Join('\n', "git", client.Place, key.Id) : about;
         Task locks;
@@ -262,6 +271,7 @@ public sealed class Agent(IAgentOwner owner, TimeProvider? time = null)
         // The question can stay open for a while. What counted then has to count now.
         if (!MayAsk(visit)) return Refused(what with { Verdict = AgentVerdict.Refuse, Reason = AgentReason.SwitchedOff }, client);
         if (stop.IsCancellationRequested || locks.IsCompleted || owner.IsPaused || owner.Vault is not { } vault) return Refused(what with { Verdict = AgentVerdict.Refuse, Reason = AgentReason.Locked }, client);
+        if (IsLocked(key)) return KeyLocked();
         try
         {
             using var open = await Open(vault, what, client, !isSilenced, locks, stop).ConfigureAwait(false);
@@ -278,6 +288,9 @@ public sealed class Agent(IAgentOwner owner, TimeProvider? time = null)
         }
         catch (Exception error) when (error is Problem or ObjectDisposedException or System.Security.Cryptography.CryptographicException) { return Refused(what with { Verdict = AgentVerdict.Refuse, Reason = AgentReason.CannotSign }, client); }
     }
+
+    /// <summary>The vault itself says it, so a lock counts from the moment in which it is saved.</summary>
+    private bool IsLocked(AgentKey key) => owner.Vault?.Find(key.Id)?.Current.Key is { IsLocked: true };
 
     /// <summary>Let the person answer. The question closes when the vault is locked, and that is no answer.</summary>
     /// <param name="visit">

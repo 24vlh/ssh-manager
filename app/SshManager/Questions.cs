@@ -28,6 +28,20 @@ internal static class Questions
         }
     };
 
+    /// <summary>One key was locked by itself, and only the password of the vault unlocks it.</summary>
+    /// <param name="asker">Null when the person wants it in the window, without a program that waits.</param>
+    public static Question Unlock(IDesk desk, Asker? asker, string where, string key, string id) => new(asker is null ? T("Unlock the key {0}", key) : Wants(asker, where),
+        asker is null ? T("Programs can then use it again while the vault is open.") : T("You have locked the key {0}. With the password of your vault it is unlocked, and {1} goes on by itself.", key, asker.Then), T("Not now"), T("Unlock the key"))
+    {
+        Glyph = "key", Safe = 0, Within = Patience, TimeWords = asker is null ? null : GetsNothing(asker), Part = asker is null ? null : Who(asker),
+        Secret = () => new SecretField(T("_Password of the vault {0}", desk.Now.Vault!.Name)),
+        Check = async (_, typed, _) =>
+        {
+            using var password = typed.ForEngine();
+            return await desk.UnlockKey(id, password) ? null : "";
+        }
+    };
+
     /// <summary>Git wants to log in, and the site knows none of the keys. The way there needs a browser and more than a moment, so it goes on in the window.</summary>
     public static Question NoKey(GitSite site, Asker asker) => new(T("{0} wants to reach {1}", asker.First, site.Name), T("{0} knows none of your keys yet, so {1} can't go on. We show you how it gets one. Then you start {1} once more.", site.Name, asker.Then), T("Not now"), T("Show me how"))
     {

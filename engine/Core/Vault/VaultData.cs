@@ -26,6 +26,8 @@ public sealed record KeyEntry
     /// <summary>The blob with the passphrase, or null when the person wants to be asked.</summary>
     public string? Passphrase { get; init; }
     public AskWhen Ask { get; init; }
+    /// <summary>The person locked this one by itself. No program gets it until the password of the vault was typed for it, also after the vault was closed and opened.</summary>
+    public bool IsLocked { get; init; }
     public DateTimeOffset Added { get; init; }
     public string Note { get; init; } = "";
     [JsonExtensionData] public Dictionary<string, JsonElement>? More { get; set; }
