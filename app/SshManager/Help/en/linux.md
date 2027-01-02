@@ -8,13 +8,21 @@
 
 - **SSH Manager opens them.** The keys stay in the vault and work while it is open.
 - **ssh asks each time.** The keys lie in the Linux as files, and you type their passphrase at every login. It works without SSH Manager.
-- **ssh asks once, until this Linux stops.** The keys lie there as files too. After the first time every program of this login can use them, also while your vault is locked.
+- **ssh asks once.** The keys lie there as files too. After the first time a key stays open for every program of this login, also while your vault is locked. You choose for how long: until this Linux stops, 15 minutes, 1 hour or 4 hours.
 
 A key file in a Linux is a copy that the vault no longer protects. Whoever can read this Linux gets the file, and only its passphrase then stands in the way.
 
 ## Put a key there
 
 Open the page **On this PC** and choose the Linux and its login. There you make a key, put one of the vault there, repair a file or delete it.
+
+## Open and close a key there
+
+The column **Open for ssh** on that page says which keys `ssh` and Git of this login can use without asking. **Open…** opens a key for the time that you choose, and **Close** ends it at once. The menu beside the login closes every key.
+
+**Always, from every start** opens a key by itself whenever this Linux starts, also while SSH Manager is closed. For that its passphrase lies in this Linux, encrypted, and what opens it lies there too. So whoever can read the files of this login can use the key. Choose another time, and the passphrase is deleted there.
+
+If the login has an agent of its own with keys in it, `ssh` asks that one for servers that are not in your vault.
 
 ## What the first way needs
 

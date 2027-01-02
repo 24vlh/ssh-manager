@@ -37,7 +37,7 @@ Nothing is installed, and .NET is included. The program is not signed, so Window
 
 When you close the window, the app stays beside the clock and your keys go on working. **Quit** in the menu there ends it. **F1** opens the help. The app speaks English and Romanian and takes the language of your Windows when it is one of them. **Settings** changes it.
 
-**A key file in a Linux.** The switch in **Settings** is the better way, because then no key lies in the Linux. Whoever wants files there chooses it for one login: `ssh` asks for the passphrase each time, or once until this Linux stops. Such a key also works while your vault is locked, and every program of that login can take the file.
+**A key file in a Linux.** The switch in **Settings** is the better way, because then no key lies in the Linux. Whoever wants files there chooses it for one login: `ssh` asks for the passphrase each time, or once, and the key stays open for a time that they choose. On the page **On this PC** a key can also be opened and closed there, or open by itself at every start of the Linux; then its passphrase lies there too, encrypted. Such a key also works while your vault is locked, and every program of that login can take the file.
 
 ## What protects your keys
 

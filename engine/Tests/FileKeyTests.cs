@@ -106,8 +106,10 @@ public sealed class FileKeyTests : Samples
         Assert.Empty(here.LeftOut);
         Assert.Empty(there.LeftOut);
         Assert.Equal(16, here.Keys.Count);
+        // Only a Linux has an agent that keeps a key open.
+        Assert.All(there.Keys, key => Assert.Equal(new KeyOpen(false), key.Open));
         // The comment of an unlocked file comes from ssh-keygen in a Linux, which leaves an empty one out.
-        Assert.Equal(here.Keys.OrderBy(key => key.Name, StringComparer.Ordinal), there.Keys.OrderBy(key => key.Name, StringComparer.Ordinal));
+        Assert.Equal(here.Keys.OrderBy(key => key.Name, StringComparer.Ordinal), there.Keys.Select(key => key with { Open = null }).OrderBy(key => key.Name, StringComparer.Ordinal));
 
         var by = here.Keys.ToDictionary(key => key.Name);
         Assert.Equal((KeyFormat.OpenSsh, false, own.Public, PublicHalf.Fits, "ana@pc"), (by["plain"].Format, by["plain"].IsEncrypted, by["plain"].Public, by["plain"].Half, by["plain"].Comment));

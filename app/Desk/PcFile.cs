@@ -50,6 +50,8 @@ internal sealed record PcState
     public ImmutableArray<string> Linux { get; init; } = [];
     /// <summary>How the keys work there, by the same name. Without an entry the app opens them.</summary>
     public ImmutableDictionary<string, LinuxWay> LinuxWays { get; init; } = ImmutableDictionary<string, LinuxWay>.Empty;
+    /// <summary>So many minutes a key stays open there after ssh opened it. Without an entry until that Linux stops.</summary>
+    public ImmutableDictionary<string, int> LinuxMinutes { get; init; } = ImmutableDictionary<string, int>.Empty;
     /// <summary>The key files that lie in such a login themselves, by the entry of the same key in the vault. Known since the last look, so that nothing starts a Linux only to ask.</summary>
     public ImmutableDictionary<string, ImmutableDictionary<string, string>> LinuxFiles { get; init; } = ImmutableDictionary<string, ImmutableDictionary<string, string>>.Empty;
     /// <summary>What a Linux lacked the last time, by its name.</summary>

@@ -237,7 +237,7 @@ public sealed partial class RealDesk : IDesk, IAgentOwner, IAsyncDisposable
         var logins = state.Linux.Concat(state.LinuxNeeds.Keys).Where(name => LinuxName.Parts(name).Login.Length > 0 && HereOf(there, name) is not null).Distinct();
         var linux = there.Select(one => one.Name).Concat(logins).OrderBy(name => LinuxName.Parts(name).Linux, StringComparer.CurrentCultureIgnoreCase).ThenBy(name => LinuxName.Parts(name).Login, StringComparer.Ordinal).Select(name =>
         {
-            var made = new LinuxNow(name, state.Linux.Contains(name)) { Way = state.WayOf(name), Files = state.LinuxFiles.GetValueOrDefault(name)?.Count ?? 0 };
+            var made = new LinuxNow(name, state.Linux.Contains(name)) { Way = state.WayOf(name), Minutes = state.LinuxMinutes.GetValueOrDefault(name), Files = state.LinuxFiles.GetValueOrDefault(name)?.Count ?? 0 };
             return state.LinuxNeeds.GetValueOrDefault(name) is not LinuxNeeds.Nothing and var needs ? made with { WhyNot = Sentences.Of(needs, made.Shown), Needs = needs } : made;
         });
         var shown = new PcNow(state.Windows, state.Git, NameOf(entries, Here.SignsWith), [.. linux], state.LockAfter, state.StartsWithWindows) { HasGit = pc.Git is not null, LocksWithWindows = state.LocksWithWindows };

@@ -102,7 +102,8 @@ public sealed partial class RealDesk
         If(file.Half == PublicHalf.Missing, FileTrouble.NoHalf);
         return new(place, file.Path, file.Name, file.Public is { } shown ? Sentences.Of(shown) : T("Kind not known yet"), InVault(file.Public, entries))
         {
-            Fingerprint = file.Public?.Fingerprint ?? "", Comment = file.Comment, Format = file.Format, Size = file.Size, HasPassphrase = file.IsEncrypted, Trouble = [.. trouble], CanBeRepaired = file.CanBeRepaired, There = file, Proven = proven
+            Fingerprint = file.Public?.Fingerprint ?? "", Comment = file.Comment, Format = file.Format, Size = file.Size, HasPassphrase = file.IsEncrypted, Trouble = [.. trouble], CanBeRepaired = file.CanBeRepaired, There = file, Proven = proven,
+            Ready = file is { IsEncrypted: true, Open: { } open } ? new(open.IsOpen, open.Until?.LocalDateTime, open.AtStart, open.UpTo, open.IsOther) : null
         };
     }
 
@@ -294,10 +295,38 @@ public sealed partial class RealDesk
             [.. all.Keys.Where(other => other.Path != there.Path && shown is not null && shown.Equals(other.Public) && other.Half != PublicHalf.NotProven).Select(other => other.Name)]);
     }
 
+    public async Task<FilesNow?> OpenThere(FileNow file, Secret? passphrase, int minutes, bool atStart)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var there = There(file);
+        if (!State.Linux.Contains(file.Place.Name)) throw new DeskProblem(T("{0} doesn't use the keys of SSH Manager yet. Switch it on first.", file.Place.Shown));
+        try
+        {
+            await DoInLinux(async () =>
+            {
+                using var script = LinuxSetup.OpenKey(there, passphrase, minutes, atStart);
+                using var said = await RunIn(file.Place.Name, script).ConfigureAwait(false);
+                return LinuxKeys.Confirm(Encoding.UTF8.GetString(said.Bytes), file.Name);
+            }).ConfigureAwait(false);
+        }
+        catch (DeskProblem problem) when (problem.InnerException is Problem { Reason: Reason.WrongPassphrase }) { return null; }
+        return await LookAt(file.Place).ConfigureAwait(false);
+    }
+
+    public async Task<FilesNow> CloseThere(IReadOnlyList<FileNow> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        var place = files[0].Place;
+        await DoInLinux(async () => LinuxKeys.Confirm(await RunIn(place.Name, LinuxSetup.CloseKeys(files.Select(There))).ConfigureAwait(false), files[0].Name)).ConfigureAwait(false);
+        return await LookAt(place).ConfigureAwait(false);
+    }
+
     public async Task<FilesNow> Delete(FileNow file)
     {
         ArgumentNullException.ThrowIfNull(file);
         var there = There(file);
+        // A key without its file would stay open until this Linux stops.
+        if (there.Open is { IsOpen: true }) await DoInLinux(async () => LinuxKeys.Confirm(await RunIn(file.Place.Name, LinuxSetup.CloseKeys([there])).ConfigureAwait(false), file.Name)).ConfigureAwait(false);
         bool isWhole = file.Place.IsLinux ? await DoInLinux(async () => LinuxKeys.Confirm(await RunIn(file.Place.Name, LinuxKeys.Delete(there)).ConfigureAwait(false), file.Name)).ConfigureAwait(false) : await Do(() => KeyFolder.Delete(there)).ConfigureAwait(false);
         if (vault is { } open) { Afterwards(() => LookAtFiles(open)); Show(); }
         string word = isWhole ? "" : T("The private half is gone. The public one could not be deleted. It opens nothing.");

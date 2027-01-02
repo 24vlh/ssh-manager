@@ -18,6 +18,8 @@ public enum LinuxWay
 /// <param name="Files">The names of the files, by the ID of the key in the vault.</param>
 public sealed record KeysOfLogin(LinuxWay Way, IReadOnlyDictionary<string, string> Files)
 {
+    /// <summary>So many minutes a key stays open that ssh opened once, or 0 until the Linux stops.</summary>
+    public int Minutes { get; init; }
     public static KeysOfLogin None { get; } = new(LinuxWay.App, new Dictionary<string, string>());
 
     /// <summary>The file as Git and a shell name it, or null when there is none or its name can't stand in a configuration.</summary>

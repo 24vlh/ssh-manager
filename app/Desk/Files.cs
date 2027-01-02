@@ -54,10 +54,19 @@ public sealed record FileNow(FilePlace Place, string Path, string Name, string K
     public bool IsProven => Proven is not null;
     public ImmutableArray<FileTrouble> Trouble { get; init; } = [];
     public bool CanBeRepaired { get; init; }
+    /// <summary>Whether ssh of a Linux can use it without asking, or null outside a Linux.</summary>
+    public KeyReady? Ready { get; init; }
     /// <summary>What the engine knows about it. An invented file has none.</summary>
     internal KeyThere? There { get; init; }
     internal PublicKey? Proven { get; init; }
 }
+
+/// <summary>Whether a key file in a Linux is open, which means that ssh uses it without asking.</summary>
+/// <param name="Until">When it closes by itself, or null when this Linux stops.</param>
+/// <param name="AtStart">It opens by itself whenever this Linux starts.</param>
+/// <param name="UpTo">ssh opened it itself, and it stays open at most so many minutes from then.</param>
+/// <param name="IsOther">WSL Manager opened it, and its time is known only there.</param>
+public sealed record KeyReady(bool IsOpen, DateTime? Until = null, bool AtStart = false, int UpTo = 0, bool IsOther = false);
 
 /// <summary>What lies in one place.</summary>
 /// <param name="Folder">As the person finds it there.</param>
@@ -124,6 +133,14 @@ public interface IKeyFiles
     Task<FileUse> WhoUses(FileNow file);
     /// <summary>Delete both halves. The private one goes first.</summary>
     Task<FilesNow> Delete(FileNow file);
+    /// <summary>Open a key file of a Linux, so that ssh and Git of that login use it without asking, or change how long it stays open.</summary>
+    /// <param name="passphrase">Null for a key whose passphrase is kept there.</param>
+    /// <param name="minutes">So long it stays open, or 0 until this Linux stops.</param>
+    /// <param name="atStart">From now on it opens at every start. Then its passphrase stays there, encrypted.</param>
+    /// <returns>What lies there now, or null when the passphrase is wrong.</returns>
+    Task<FilesNow?> OpenThere(FileNow file, Secret? passphrase, int minutes, bool atStart);
+    /// <summary>ssh asks for their passphrases again. What opens at every start does that again the next time.</summary>
+    Task<FilesNow> CloseThere(IReadOnlyList<FileNow> files);
     /// <summary>Log in from there as ssh does it, without asking anything and without changing anything.</summary>
     /// <param name="server">A name from the list, or what a person types after ssh.</param>
     Task<AccessNow> TryAccess(FilePlace place, string server);

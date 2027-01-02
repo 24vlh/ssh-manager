@@ -219,6 +219,8 @@ public sealed record LinuxNow(string Name, bool IsOn, string WhyNot = "", LinuxN
 {
     /// <summary>Who opens the keys there.</summary>
     public LinuxWay Way { get; init; }
+    /// <summary>With <see cref="LinuxWay.UntilItStops"/> so many minutes a key stays open, or 0 until this Linux stops.</summary>
+    public int Minutes { get; init; }
     /// <summary>So many keys of the vault also lie there as files, as far as it was looked at.</summary>
     public int Files { get; init; }
     public string Linux => LinuxName.Parts(Name).Linux;

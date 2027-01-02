@@ -30,6 +30,12 @@ internal static class FileScreens
         screen.Wait(200);
     }
 
+    private static void ToOpenKeys(Screen screen)
+    {
+        Desk(Of(screen)).HasOpenKeys();
+        To(screen, Ubuntu);
+    }
+
     private static FileNow File(MainWindow window, string name) => window.Files.Files.First(file => file.Name == name);
     private static void Details(Screen screen, string name) => Of(screen).Open(FilePanels.Details(Of(screen), File(Of(screen), name)));
 
@@ -39,7 +45,11 @@ internal static class FileScreens
         ("FilesNoVault", screen => To(screen, FilePlace.ThisPc, Invented.NoVault)),
         ("FilesLocked", screen => To(screen, FilePlace.ThisPc, Invented.Locked)),
         ("Files", screen => To(screen, FilePlace.ThisPc)),
-        ("FilesLinux", screen => To(screen, Ubuntu)),
+        ("FilesLinux", screen => ToOpenKeys(screen)),
+        ("LinuxKeyMenu", screen => { ToOpenKeys(screen); screen.Press(T("More for {0}", "id_ed25519")); screen.Wait(300); }),
+        ("LinuxPlaceMenu", screen => { ToOpenKeys(screen); screen.Press(T("More for this place")); screen.Wait(300); }),
+        ("LinuxKeyOpen", screen => { ToOpenKeys(screen); Of(screen).Open(LinuxPanels.Open(Of(screen), File(Of(screen), "work"))); }),
+        ("LinuxKeyKeep", screen => { ToOpenKeys(screen); Of(screen).Open(LinuxPanels.Keep(File(Of(screen), "work"))); }),
         ("FilesNone", screen => To(screen, Root)),
         ("FilesNoKey", screen => { To(screen, FilePlace.ThisPc); _ = Of(screen).Files.Show([@"F:\keys\notes.txt"]); screen.Wait(300); }),
         ("FilesFailed", screen => { Desk(Of(screen)).Refuses = Sentences.Of(new Problem(Reason.NotReady, "Ubuntu")).Message; To(screen, Ubuntu); }),
@@ -69,6 +79,7 @@ internal static class FileScreens
         ("FileDeleteNoVault", screen => { To(screen, FilePlace.ThisPc, Invented.NoVault); _ = FilePanels.Delete(Of(screen), File(Of(screen), "work_key")); screen.Wait(300); }),
         ("LinuxLogin", screen => { screen.Press(T("Settings")); screen.Wait(300); Of(screen).Open(LinuxPanels.Another(Of(screen))); }),
         ("LinuxWay", screen => { screen.Press(T("Settings")); screen.Wait(300); Of(screen).Open(LinuxPanels.Way(Of(screen), new("root@Ubuntu", false))); }),
+        ("LinuxWayOnce", screen => { screen.Press(T("Settings")); screen.Wait(300); Of(screen).Open(LinuxPanels.Way(Of(screen), new("Ubuntu", true) { Way = LinuxWay.UntilItStops, Files = 3 })); }),
         ("LinuxWays", screen => { Desk(Of(screen)).Show(Ways); screen.Press(T("Settings")); screen.Wait(300); screen.To(T("Where your keys work")); })
     ];
 
@@ -235,6 +246,49 @@ internal static class FileScreens
                 window.Invoke("Make the key");
                 window.Until(() => desk.Done.Count == 1, "The key was not made.");
                 Check(desk.Done[0].Contains("id_rsa.ppk Rsa for PuTTY and Studio", StringComparison.Ordinal), "Another key was made: " + desk.Done[0]);
+            }),
+            ("A key opens in a Linux for the chosen time, and closes again", () =>
+            {
+                using var window = Start(Invented.Usual);
+                var (main, desk) = Both(window);
+                desk.HasOpenKeys();
+                main.ShowFiles();
+                _ = main.Files.Look(Ubuntu);
+                window.Until(() => main.Files.Files.Any(file => file.Name == "work"), "The keys of the Linux did not come.");
+                KeyReady Now(string name) => File(main, name).Ready!;
+                RadioButton Pick(string words) => Parts<RadioButton>(Panel(window)!).First(one => AutomationProperties.GetName(one).StartsWith(words, StringComparison.Ordinal));
+                LinuxPanels.ToOpen(main, File(main, "work"));
+                window.Render();
+                if (Panel(window)?.Title != "Open work")
+                {
+                    // This Linux isn't connected yet, so the way comes first, with the one that opens keys.
+                    Check(Pick("ssh asks once").IsChecked == true, "The way that opens keys isn't chosen.");
+                    main.Open(LinuxPanels.Open(main, File(main, "work")));
+                    window.Render();
+                }
+                Pick("1 hour").IsChecked = true;
+                Type(Secret(window), "wrong one");
+                window.Invoke("Open it");
+                window.Until(() => Secret(window).Error.Length > 0, "Nobody said that the passphrase is wrong.");
+                Check(!Now("work").IsOpen, "A wrong passphrase has opened the key.");
+                Type(Secret(window), Invented.Passphrase);
+                window.Invoke("Open it");
+                window.Until(() => Now("work").IsOpen, "The key did not open.");
+                Check(desk.Done.Contains("open work 60") && Now("work").Until is not null, "It opened for another time.");
+
+                // What opens at every start needs no passphrase for another time.
+                main.Open(LinuxPanels.Open(main, File(main, "id_ed25519")));
+                window.Render();
+                Check(!Parts<SecretField>(Panel(window)!).Any(field => field.IsVisible), "A kept passphrase is asked for.");
+                Pick("15 minutes").IsChecked = true;
+                window.Invoke("Save");
+                window.Until(() => desk.Done.Contains("open id_ed25519 15"), "The time did not change.");
+                window.Until(() => !Now("id_ed25519").AtStart, "It still opens at every start.");
+
+                window.Invoke("More for this place");
+                window.Render();
+                window.Invoke("Close every key of this login");
+                window.Until(() => !main.Files.Files.Any(file => file.Ready is { IsOpen: true }), "A key stayed open.");
             }),
             ("Two files with the same key are told from two different ones", () =>
             {

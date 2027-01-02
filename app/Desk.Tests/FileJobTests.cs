@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Text;
 
 namespace SshManager.Window.Tests;
 
@@ -435,7 +436,9 @@ public sealed class FileJobTests : DeskTest
         var there = desk.Now.Pc.Linux.Single(one => one.Name == name);
         Assert.Equal((true, way, 1), (there.IsOn, there.Way, there.Files));
         Assert.Equal(way == LinuxWay.App ? [there.Shown] : [], desk.Now.WorksIn);
-        string written = File.ReadAllText(config);
+        // The last part leads to a key that the person opened, in every way.
+        string Servers() => File.ReadAllText(config).Split("\nMatch exec")[0];
+        string written = Servers();
         Assert.Contains("IdentityFile", written, StringComparison.Ordinal);
         Assert.Contains("~/.ssh/home", written, StringComparison.Ordinal);
         Assert.Equal(way != LinuxWay.EachTime, written.Contains("IdentityAgent", StringComparison.Ordinal));
@@ -445,13 +448,32 @@ public sealed class FileJobTests : DeskTest
         await desk.Settled;
         Assert.Equal((true, way, 1), desk.Now.Pc.Linux.Where(one => one.Name == name).Select(one => (one.IsOn, one.Way, one.Files)).Single());
 
-        // Another way takes the place of the first.
         Assert.True(await desk.Open(Typed()));
+        // The time of this way is kept, and a key that opens says so. What the script does stands in the checks of the engine.
+        if (way == LinuxWay.UntilItStops)
+        {
+            await desk.Change(desk.Now.Pc with { Linux = [.. With(new(name, true) { Way = way, Minutes = 60 })] });
+            await desk.Settled;
+            Assert.Equal(60, desk.Now.Pc.Linux.Single(one => one.Name == name).Minutes);
+            Assert.Contains("ssh-agent -D -t 3600 -a", File.ReadAllText(Path.Combine(Ssh(place), "..", ".config", "systemd", "user", "jsy-ssh-manager-keys.service")), StringComparison.Ordinal);
+            var file = One(await desk.LookAt(place), "home");
+            // This file has no passphrase, so nothing opens or closes it.
+            Assert.Null(file.Ready);
+            var before = Pc.Linux;
+            Pc.Linux = (linux, script) => Encoding.UTF8.GetString(script).Contains("put \"$open/ask\"", StringComparison.Ordinal) ? (0, "no WrongPassphrase\nend\n"u8.ToArray()) : before(linux, script);
+            Assert.Null(await desk.OpenThere(file, Typed(), 60, false));
+            Pc.Linux = (linux, script) => Encoding.UTF8.GetString(script).Contains("put \"$open/ask\"", StringComparison.Ordinal) ? (0, "end\n"u8.ToArray()) : before(linux, script);
+            Assert.NotNull(await desk.OpenThere(file, Typed(), 60, false));
+            Pc.Linux = before;
+            await desk.CloseThere([file]);
+        }
+
+        // Another way takes the place of the first.
         var next = way == LinuxWay.App ? LinuxWay.EachTime : LinuxWay.App;
         await desk.Change(desk.Now.Pc with { Linux = [.. With(new(name, true) { Way = next })] });
         await desk.Settled;
         Assert.Equal(next, desk.Now.Pc.Linux.Single(one => one.Name == name).Way);
-        Assert.Equal(next != LinuxWay.EachTime, File.ReadAllText(config).Contains("IdentityAgent", StringComparison.Ordinal));
+        Assert.Equal(next != LinuxWay.EachTime, Servers().Contains("IdentityAgent", StringComparison.Ordinal));
 
         // A file that goes also leaves the configuration.
         await desk.Delete(One(await desk.LookAt(place), "home"));

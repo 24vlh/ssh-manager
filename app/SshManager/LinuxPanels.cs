@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 using Jsy.Desktop;
 
@@ -10,7 +11,7 @@ internal static class LinuxPanels
     public static string Words(LinuxNow linux) => !linux.IsOn ? T("Your keys don't work there") : linux.Way switch
     {
         LinuxWay.EachTime => T("Key files there. ssh asks for the passphrase each time"),
-        LinuxWay.UntilItStops => T("Key files there. ssh asks once, until this Linux stops"),
+        LinuxWay.UntilItStops => T("Key files there. ssh asks once, and the key stays open"),
         _ => T("SSH Manager opens the keys while the vault is open")
     };
 
@@ -43,21 +44,24 @@ internal static class LinuxPanels
     public static SidePanel Another(MainWindow window) => Login(window, window.Panel, place => window.Open(Way(window, window.Desk.Now.Pc.Linux.FirstOrDefault(one => one.Name == place.Name) ?? new(place.Name, false))));
 
     /// <summary>Who opens the keys there. The first way is the one for nearly everybody. The others put key files into the Linux, and say what that means.</summary>
-    public static SidePanel Way(MainWindow window, LinuxNow linux)
+    public static SidePanel Way(MainWindow window, LinuxNow linux, bool opensKeys = false)
     {
         RadioButton app = Choice.Pick("way", T("SSH Manager opens them"), T("Recommended. No key lies in this Linux. Your keys work there while the vault is open, and stop when it locks.")),
             each = Choice.Pick("way", T("ssh asks each time"), T("The keys lie there as files, and you type the passphrase at every login. It works without SSH Manager.")),
-            once = Choice.Pick("way", T("ssh asks once, until this Linux stops"), T("The keys lie there as files. After the first time every program of this login can use them until then, also while your vault is locked.")),
+            once = Choice.Pick("way", T("ssh asks once"), T("The keys lie there as files. After the first time a key stays open for every program of this login, also while your vault is locked.")),
             none = Choice.Pick("way", T("Not at all"), T("SSH Manager takes its lines out of ssh and Git there. Key files that lie there stay."));
-        (linux switch { { IsOn: false } => app, { Way: LinuxWay.EachTime } => each, { Way: LinuxWay.UntilItStops } => once, _ => app }).IsChecked = true;
+        var time = new Picker<int>(T("Choose a time")) { Options = Times() };
+        time.Choose(Times().Any(one => one.Value == linux.Minutes) ? linux.Minutes : 0);
+        var timed = Choice.With(once, new Field(T("A key stays _open"), time, T("A key can have a time of its own, on the page On this PC.")));
+        (linux switch { _ when opensKeys => once, { IsOn: false } => app, { Way: LinuxWay.EachTime } => each, { Way: LinuxWay.UntilItStops } => once, _ => app }).IsChecked = true;
         var place = FilePlace.In(linux.Name);
-        var form = new Form(Choice.Group(T("How ssh and Git get your keys there"), linux.IsOn ? [app, each, once, none] : [app, each, once]));
+        var form = new Form(Choice.Group(T("How ssh and Git get your keys there"), linux.IsOn ? [app, each, timed, none] : [app, each, timed]));
         var files = Say.Way("file", T("Key files of this login"), linux.Files > 0 ? Count("{0} key of your vault lies there as a file", "{0} keys of your vault lie there as files", linux.Files) : T("See what lies there, put a key there or make one"), () => { window.ClosePanelsHere(); window.ShowFiles(); _ = window.Files.Look(place); });
         var panel = new SidePanel { Title = linux.Shown, Detail = T("Your keys in this Linux"), HelpSubject = "linux", Previous = window.Panel, Body = new Stack(form, files, Jsy.Desktop.Words.Small(T("In each of these ways ssh there knows your servers by the names that they have in your vault."))) };
         panel.SetCommands(new Command(T("Cancel"), window.ClosePanel), form.Submit(T("Save"), async () =>
         {
             bool isOn = none.IsChecked != true;
-            var next = linux with { IsOn = isOn, Way = each.IsChecked == true ? LinuxWay.EachTime : once.IsChecked == true ? LinuxWay.UntilItStops : LinuxWay.App };
+            var next = linux with { IsOn = isOn, Way = each.IsChecked == true ? LinuxWay.EachTime : once.IsChecked == true ? LinuxWay.UntilItStops : LinuxWay.App, Minutes = once.IsChecked == true ? time.Chosen?.Value ?? 0 : 0 };
             var pc = window.Desk.Now.Pc;
             await window.Desk.Change(pc with { Linux = [.. pc.Linux.Where(one => one.Name != linux.Name), next] });
             var now = window.Desk.Now.Pc.Linux.FirstOrDefault(one => one.Name == linux.Name);
@@ -71,6 +75,61 @@ internal static class LinuxPanels
             bool isEmpty = isOn && next.Way != LinuxWay.App && now is { Files: 0 };
             window.Panel?.Notices.Tell(isEmpty ? Outcome.Warning : Outcome.Verified, isEmpty ? T("No key of your vault lies there as a file yet. Put one there on the page On this PC.") : isOn ? Words(next) + "." : T("SSH Manager has taken its lines out there."), title: linux.Shown);
         }));
+        return panel;
+    }
+
+    /// <summary>A time in words, also one that the list has no longer.</summary>
+    public static string TimeOf(int minutes) => Times().FirstOrDefault(one => one.Value == minutes)?.Title ?? Count("{0} minute", "{0} minutes", minutes);
+
+    private static Option<int>[] Times() => [new(0, T("Until this Linux stops")), new(15, T("15 minutes")), new(60, T("1 hour")), new(240, T("4 hours"))];
+
+    /// <summary>A Linux that doesn't use the keys yet has no agent for them, so the person first says how they work there.</summary>
+    public static void ToOpen(MainWindow window, FileNow file)
+    {
+        string name = file.Place.Name;
+        var linux = window.Desk.Now.Pc.Linux.FirstOrDefault(one => one.Name == name);
+        window.Open(linux is { IsOn: true } ? Open(window, file) : Way(window, linux ?? new(name, false), opensKeys: true));
+    }
+
+    /// <summary>Open a key file of a Linux, and say for how long. At every start only after a question of its own, because its passphrase then stays there.</summary>
+    public static SidePanel Open(MainWindow window, FileNow file)
+    {
+        bool isOpen = file.Ready is { IsOpen: true };
+        // ssh-add takes no other time for an open key without reading its file again. A kept passphrase is there already.
+        bool isKept = file.Ready is { AtStart: true };
+        var passphrase = new SecretField(T("_Passphrase"), help: isOpen ? T("To change the time, ssh needs the passphrase again.") : "");
+        RadioButton[] times = [.. Times().Select(one => Choice.Pick("open", one.Title, one.Value == 0 ? T("For example until you shut down the PC") : ""))];
+        var always = Choice.Pick("open", T("Always, from every start"), T("It opens by itself when {0} starts, also while SSH Manager is closed.", file.Place.Linux));
+        (file.Ready switch { { AtStart: true } => always, { Until: not null } => times[2], _ => times[0] }).IsChecked = true;
+        var form = new Form([.. isKept ? Array.Empty<UIElement>() : [passphrase], Choice.Group(T("How long it stays open"), [.. times, always])]);
+        var panel = new SidePanel
+        {
+            Title = isOpen ? T("How long {0} stays open", file.Name) : T("Open {0}", file.Name), Detail = file.Place.Shown, HelpSubject = "linux", Previous = window.Panel,
+            Body = new Stack(Jsy.Desktop.Words.Body(T("While it is open, ssh and Git of this login use it without asking.")), form)
+        };
+        panel.SetCommands(new Command(T("Cancel"), window.ClosePanel), form.Submit(isOpen ? T("Save") : T("Open it"), async () =>
+        {
+            bool atStart = always.IsChecked == true;
+            if (atStart && !isKept && !await window.Ask(Keep(file))) return;
+            int chosen = Array.FindIndex(times, one => one.IsChecked == true);
+            using var typed = isKept ? null : passphrase.Taken();
+            if (await window.Desk.OpenThere(file, typed, chosen > 0 ? Times()[chosen].Value : 0, atStart) is not { } found)
+            {
+                passphrase.Wrong();
+                return;
+            }
+            window.ClosePanel();
+            window.Files.Put(found);
+            window.Tell(Outcome.Verified, atStart ? T("It opens by itself whenever {0} starts.", file.Place.Linux) : T("ssh and Git there use it without asking."), title: T("{0} is open", file.Name));
+        }));
+        return panel;
+    }
+
+    /// <summary>The clear question before a passphrase stays in a Linux.</summary>
+    public static ConfirmPanel Keep(FileNow file)
+    {
+        var panel = new ConfirmPanel(T("Keep the passphrase of {0} in {1}?", file.Name, file.Place.Linux), T("Keep it there"), T("Whoever can read the files of this login can then use the key. Its passphrase lies there encrypted, and what opens it lies there too."), danger: false) { HelpSubject = "linux" };
+        panel.Stays([T("The key file with its passphrase"), T("Your vault and its password. Nothing of them goes there"), T("The way back: choose another time, and the passphrase is deleted there")]);
         return panel;
     }
 

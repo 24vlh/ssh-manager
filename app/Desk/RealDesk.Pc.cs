@@ -59,7 +59,8 @@ public sealed partial class RealDesk
             await ApplyNow().ConfigureAwait(false);
             return true;
         }).ConfigureAwait(false);
-        bool IsNew(LinuxNow one) => !State.Linux.Contains(one.Name) || State.WayOf(one.Name) != one.Way;
+        bool IsNew(LinuxNow one) => !State.Linux.Contains(one.Name) || State.WayOf(one.Name) != one.Way || State.LinuxMinutes.GetValueOrDefault(one.Name) != MinutesOf(one);
+        static int MinutesOf(LinuxNow one) => one.Way == LinuxWay.UntilItStops ? one.Minutes : 0;
         LinuxNow[] more = [.. pc.Linux.Where(one => one.IsOn && IsNew(one))];
         if (more.Length == 0 && !State.LinuxToLeave.Any() && linuxTrouble is null)
         {
@@ -71,8 +72,8 @@ public sealed partial class RealDesk
         {
             foreach (var one in more)
                 // A Linux is looked at when somebody turns it on, because looking starts it. Another way of opening the keys can need something else.
-                if (IsNew(one) && await Look(one.Name, one.Way).ConfigureAwait(false) && wish!.Linux.Any(now => now.IsOn && now.Name == one.Name && now.Way == one.Way))
-                    Keep(state => state with { Linux = state.Linux.Contains(one.Name) ? state.Linux : state.Linux.Add(one.Name), LinuxWays = one.Way == LinuxWay.App ? state.LinuxWays.Remove(one.Name) : state.LinuxWays.SetItem(one.Name, one.Way) });
+                if (IsNew(one) && await Look(one.Name, one.Way).ConfigureAwait(false) && wish!.Linux.Any(now => now.IsOn && now.Name == one.Name && now.Way == one.Way && now.Minutes == one.Minutes))
+                    Keep(state => state with { Linux = state.Linux.Contains(one.Name) ? state.Linux : state.Linux.Add(one.Name), LinuxWays = one.Way == LinuxWay.App ? state.LinuxWays.Remove(one.Name) : state.LinuxWays.SetItem(one.Name, one.Way), LinuxMinutes = MinutesOf(one) is > 0 and var minutes ? state.LinuxMinutes.SetItem(one.Name, minutes) : state.LinuxMinutes.Remove(one.Name) });
             // It needs what lies beside the files for ssh, and it may be the first place in which the keys work at all, or have been the last.
             if (more.Any(one => State.Linux.Contains(one.Name))) await Do(async () => { await ApplyNow().ConfigureAwait(false); return true; }).ConfigureAwait(false);
             Problem? trouble = null;
@@ -277,7 +278,7 @@ public sealed partial class RealDesk
     private async Task BringTo(string linux, string id, Wanted wanted)
     {
         LinuxFolder[] places = [.. wanted.Folders.Select(folder => new LinuxFolder(folder.Folder, folder.Site, folder.Signs))];
-        KeysOfLogin Own() => new(State.WayOf(linux), State.LinuxFiles.GetValueOrDefault(linux) ?? ImmutableDictionary<string, string>.Empty);
+        KeysOfLogin Own() => new(State.WayOf(linux), State.LinuxFiles.GetValueOrDefault(linux) ?? ImmutableDictionary<string, string>.Empty) { Minutes = State.LinuxMinutes.GetValueOrDefault(linux) };
         string Mark() => id + " " + LinuxSetup.Mark(linux, wanted.Entries, wanted.Signs, places, Own());
         if (State.LinuxDone.GetValueOrDefault(linux) == Mark()) return;
         var facts = await LookInto(linux, State.WayOf(linux)).ConfigureAwait(false);

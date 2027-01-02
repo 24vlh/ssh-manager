@@ -35,6 +35,8 @@ public sealed record KeyThere(string Path, string Digest)
     public string Owner { get; init; } = "";
     /// <summary>It is only a link. What it leads to belongs to whoever made it, so it is never changed or deleted from here.</summary>
     public bool IsALink { get; init; }
+    /// <summary>Whether the ssh of this login in a Linux can use it without asking, or null outside a Linux.</summary>
+    public KeyOpen? Open { get; init; }
 
     /// <summary>There is a file beside it that goes with it.</summary>
     public bool HasHalfOfItsOwn => Format != KeyFormat.Putty && Half is PublicHalf.Fits or PublicHalf.NotProven;

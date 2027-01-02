@@ -51,6 +51,7 @@ internal static class Sentences
             Reason.NotTheSame => T("{0} isn't the file that your vault has. Nothing was deleted.", it),
             Reason.NotText => T("This can't be shown as text."),
             Reason.NotInBackup => T("No backup has {0} as it is now. Back up first. Nothing was deleted.", it),
+            Reason.NoOpenssl => T("openssl is missing in this Linux. Without it the passphrase can't be kept there encrypted. Install openssl, or choose another time."),
             Reason.NotReady => T("{0} didn't answer in time. Try again.", Or(it, T("The program"))),
             Reason.NameNotAllowed => it switch
             {

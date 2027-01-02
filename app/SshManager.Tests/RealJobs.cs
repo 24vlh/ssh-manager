@@ -1262,8 +1262,8 @@ internal sealed class RealJobs(string folder, string servers)
         UnlockAndLook();
 
         // ssh asks once, until this Linux stops.
-        Way("Ubuntu", "mira", "ssh asks once, until this Linux stops");
-        app.Reads("Key files there. ssh asks once, until this Linux stops");
+        Way("Ubuntu", "mira", "ssh asks once");
+        app.Reads("Key files there. ssh asks once, and the key stays open");
         app.Escape();
         Must(Twice() is var once && once.Contains("HERE / HERE", StringComparison.Ordinal) && once.EndsWith("asked 1", StringComparison.Ordinal), "ssh asks once");
         Lock();

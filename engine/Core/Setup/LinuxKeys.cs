@@ -106,7 +106,8 @@ public static class LinuxKeys
             printf 'key %s %s %s %s %s %s %s %s %s %s %s %s\n' "$(printf '%s' "$file" | text)" "$sum" "$size" "$(stat -L -c '%a %u %U' "$file" | tr ' ' /)" $link $bad $kind $locked "${shown:--}" "${line:--}" "${half:--}" .
         done
         printf 'me %s\n' "$me"
-        """ + Finish;
+
+        """ + LinuxSetup.LookAtOpen + Finish;
 
     public static KeysThere Read(string said)
     {
@@ -114,6 +115,7 @@ public static class LinuxKeys
         string me = lines.FirstOrDefault(line => line is ["me", _])?[1] ?? throw new Problem(Reason.CannotRead, "Linux");
         var keys = new List<KeyThere>();
         var left = new List<LeftOut>();
+        var open = LinuxSetup.ReadOpen(lines);
         foreach (string[] line in lines)
         {
             if (line is ["left", var closed]) { left.Add(new(TextOf(closed), Reason.CannotRead)); continue; }
@@ -133,7 +135,8 @@ public static class LinuxKeys
             {
                 Format = format, IsEncrypted = isEncrypted, Public = key ?? (hasHalf ? other : null), Half = state, Comment = comment.Length > 0 || state == PublicHalf.OfAnotherKey ? comment : beside,
                 Size = long.TryParse(size, NumberStyles.None, CultureInfo.InvariantCulture, out long length) ? length : 0,
-                IsOpenToOthers = !mode.EndsWith("00", StringComparison.Ordinal), HasBadLines = bad == "1", IsALink = link == "1", Owner = owner == me ? "" : name
+                IsOpenToOthers = !mode.EndsWith("00", StringComparison.Ordinal), HasBadLines = bad == "1", IsALink = link == "1", Owner = owner == me ? "" : name,
+                Open = (key ?? (hasHalf ? other : null)) is { } its1 && open.TryGetValue(its1.Fingerprint, out var now) ? now : new(false)
             });
         }
         return new([.. keys.OrderBy(key => key.Name, StringComparer.OrdinalIgnoreCase)], left);
@@ -284,6 +287,7 @@ public static class LinuxKeys
             path={{Quoted(key.Path)}}
             check "$path" {{Digest(key)}}
             rm -f "$path" 2> /dev/null; [ ! -e "$path" ] || no CannotWrite
+            rm -f "$ssh/jsy-ssh-manager/open/$(printf '%s' {{Quoted(key.Name)}} | sha256sum | cut -c 1-32)".* 2> /dev/null
             {{(key.HasHalfOfItsOwn ? "rm -f \"$path.pub\" 2> /dev/null; if [ -e \"$path.pub\" ]; then echo kept; fi" : "")}}
             """ + Finish;
     }

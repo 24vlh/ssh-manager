@@ -20,6 +20,7 @@ internal sealed class FilesPage
     private readonly Notice agent = new() { Outcome = Outcome.Warning, Visibility = Visibility.Collapsed };
     private readonly Button leftOut = new() { Content = T("See why") };
     private readonly Command open, make;
+    private readonly RecordColumn<FileNow> ready, comment;
     private readonly ListPage page;
     private FilesNow? shown;
     private bool isPicked, wasOpen;
@@ -38,8 +39,13 @@ internal sealed class FilesPage
         this.window = window;
         list.AddColumn(T("Key file"), _ => new RecordTitle("file"), (cell, file) => (cell.Title, cell.Detail) = (file.Name, file.InVault is { Length: > 0 } name ? T("{0}, in your vault as {1}", file.Kind, name) : file.Kind)).SortBy(file => file.Name).Width = 1.4;
         list.AddColumn(T("State"), State).Width = 1.5;
-        list.AddText(T("Comment"), file => file.Comment).HideBelow = 900;
-        list.AddStep(Step, T("Make it private…"), T("Fix its lines…"), T("Write .pub…"), T("Fix .pub…"), T("Take in…"), T("In your vault"));
+        ready = list.AddColumn(T("Open for ssh"), Ready);
+        ready.Width = 1.4;
+        ready.HideBelow = double.MaxValue;
+        ready.StackBelow = 560;
+        comment = list.AddText(T("Comment"), file => file.Comment);
+        comment.HideBelow = 900;
+        list.AddStep(Step, T("Make it private…"), T("Fix its lines…"), T("Write .pub…"), T("Fix .pub…"), T("Take in…"), T("In your vault"), T("Open…"), T("Close"));
         list.AddMenu(file => T("More for {0}", file.Name), file => Commands(window, file));
         list.Chosen += file => { window.Show(FilePanels.Details(window, file)); };
         list.Activated += file => { window.Open(FilePanels.Details(window, file)); };
@@ -57,6 +63,7 @@ internal sealed class FilesPage
         {
             new(T("Put a key of the vault here…"), () => { window.Open(FilePanels.Put(window, null, Place)); }, "vault") { Off = !window.Desk.Now.IsOpen ? T("No vault is open") : window.Desk.Now.Keys.IsEmpty ? T("There is no key in your vault yet") : null },
             new(T("Test access…"), () => { window.Open(FilePanels.Access(window, Place)); }, "testAccess") { Off = Place.IsAccount ? null : T("ssh doesn't look into this folder by itself") },
+            new(T("Close every key of this login"), CloseAll, "lock") { IsHidden = !Place.IsLinux, Off = Files.Any(file => file.Ready is { IsOpen: true }) ? null : T("None is open") },
             new(T("Look again"), Again, "refresh", "F5")
         });
         leftOut.Click += (_, _) => window.Open(FilePanels.LeftOut(shown!));
@@ -72,11 +79,41 @@ internal sealed class FilesPage
         return file.HasPassphrase ? new() { Label = T("Protected"), Detail = passphrase, State = Jsy.Desktop.State.Active } : new() { Label = T("Unprotected"), Detail = T("Whoever gets it can use it"), State = Jsy.Desktop.State.Caution };
     }
 
+    // A key without a passphrase is never closed, and ssh refuses one that needs a repair.
+    private static RowState Ready(FileNow file) => file.Ready switch
+    {
+        _ when file.CanBeRepaired && !file.Trouble.IsEmpty => new() { Label = T("Not usable"), Detail = T("Repair it first"), State = Jsy.Desktop.State.Inactive },
+        null => new() { Label = T("Always"), Detail = T("It has no passphrase"), State = Jsy.Desktop.State.Caution },
+        { IsOpen: false, AtStart: true } => new() { Label = T("Closed"), Detail = T("It opens at the next start"), State = Jsy.Desktop.State.Inactive },
+        { IsOpen: false } => new() { Label = T("Closed"), Detail = T("ssh asks for its passphrase"), State = Jsy.Desktop.State.Inactive },
+        { AtStart: true } => new() { Label = T("Open"), Detail = T("At every start, by itself"), State = Jsy.Desktop.State.Active },
+        { IsOther: true } => new() { Label = T("Open"), Detail = T("By WSL Manager"), State = Jsy.Desktop.State.Active },
+        { UpTo: > 0 and var most } => new() { Label = T("Open"), Detail = T("For at most {0}", LinuxPanels.TimeOf(most)), State = Jsy.Desktop.State.Active },
+        { Until: { } until } => new() { Label = T("Open"), Detail = T("Until {0}", Lang.When(until)), State = Jsy.Desktop.State.Active },
+        _ => new() { Label = T("Open"), Detail = T("Until this Linux stops"), State = Jsy.Desktop.State.Active }
+    };
+
     private NextStep? Step(FileNow file) =>
         file is { CanBeRepaired: true, Trouble.IsEmpty: false } ? new NextStep(FilePanels.RepairWords(file), () => FilePanels.Repair(window, file))
+        : file.Ready is { IsOpen: true } ? new NextStep(T("Close"), () => Close(window, file)) { Look = Jsy.Desktop.Look.Quiet }
+        : file.Ready is { IsOpen: false } ? new NextStep(T("Open…"), () => { LinuxPanels.ToOpen(window, file); return Task.CompletedTask; })
         : !window.Desk.Now.IsOpen || file.IsPublicOnly ? null
         : file.InVault is { Length: > 0 } ? NextStep.None(T("In your vault"))
         : new NextStep(T("Take in…"), () => FilePanels.TakeIn(window, file)) { Look = Jsy.Desktop.Look.Quiet };
+
+    private static async Task Close(MainWindow window, FileNow file)
+    {
+        window.Files.Put(await window.Desk.CloseThere([file]));
+        window.Tell(Outcome.Verified, file.Ready!.AtStart ? T("It opens again at the next start of {0}.", file.Place.Shown) : T("ssh asks for its passphrase again."), title: T("{0} is closed", file.Name));
+    }
+
+    private async Task CloseAll()
+    {
+        FileNow[] open = [.. Files.Where(file => file.Ready is { IsOpen: true })];
+        var place = Place;
+        Put(await window.Desk.CloseThere(open));
+        window.Tell(Outcome.Verified, open.Any(file => file.Ready!.AtStart) ? T("What opens at every start opens again the next time.") : T("ssh asks for its passphrase again."), title: T("The keys of {0} are closed", place.Shown));
+    }
 
     /// <summary>What can be done with a key file, in its row and in its details.</summary>
     internal static IEnumerable<Command> Commands(MainWindow window, FileNow file)
@@ -84,6 +121,9 @@ internal sealed class FilesPage
         bool isOpen = window.Desk.Now.IsOpen;
         return
         [
+            new Command(T("Open…"), () => LinuxPanels.ToOpen(window, file), "unlock") { IsHidden = file.Ready is not { IsOpen: false } },
+            new Command(T("Close"), () => Close(window, file), "lock") { IsHidden = file.Ready is not { IsOpen: true } },
+            new Command(T("Change how long it stays open…"), () => { window.Open(LinuxPanels.Open(window, file)); }, "taskDelay") { IsHidden = file.Ready is not { IsOpen: true } },
             new Command(T("Copy the public key"), () => { Clipboard.SetText(window.Desk.PublicLine(file)); }, "copy", "Ctrl+C") { Off = file.Fingerprint.Length == 0 ? T("It shows after its passphrase was typed") : null },
             new Command(T("Compare it…"), () => { window.Open(FilePanels.Compare(window, new(file.Name, file.Kind, file.Fingerprint, file.Comment), window.Panel)); }, "compare") { Off = file.Fingerprint.Length == 0 ? T("First check its passphrase") : null },
             new Command(T("Check it…"), () => FilePanels.Check(window, file), "key") { IsHidden = file.IsPublicOnly },
@@ -241,6 +281,7 @@ internal sealed class FilesPage
     private void Draw()
     {
         var keys = window.Desk.Now.Keys;
+        (ready.HideBelow, comment.HideBelow) = Place.IsLinux && !isPicked ? (0d, 1150d) : (double.MaxValue, 900d);
         bool isOpen = window.Desk.Now.IsOpen;
         FileNow[] files = [.. Files.Select(file => file with { InVault = !isOpen || file.Fingerprint.Length == 0 ? null : keys.FirstOrDefault(key => (file.IsPublicOnly || !key.IsPublicOnly) && key.Fingerprint == file.Fingerprint)?.Name ?? "" })];
         search.Visibility = files.Length > Few || search.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -249,7 +290,7 @@ internal sealed class FilesPage
             : new EmptyPage("key", T("No key file lies here"), T("Make one, or drop a key file from anywhere into this window to see what it is."), make.Button(Jsy.Desktop.Look.Main), open.Button());
         list.SetItems(files, file => search.Finds(file.Name, file.Kind, file.Comment, file.Fingerprint, file.InVault, file.Path));
         int others = shown?.LeftOut.Length ?? 0;
-        page.Foot = files.Length == 0 && others == 0 ? "" : string.Join(" ", new[] { Count("{0} key file", "{0} key files", files.Length) + (shown is { Folder.Length: > 0 } ? " " + T("in {0}.", shown.Folder) : "."), others == 0 ? "" : Count("{0} more file is no key that we can read.", "{0} more files are no keys that we can read.", others) }.Where(part => part.Length > 0));
+        page.Foot = files.Length == 0 && others == 0 ? "" : string.Join(" ", new[] { Count("{0} key file", "{0} key files", files.Length) + (shown is { Folder.Length: > 0 } ? " " + T("in {0}.", shown.Folder) : "."), Files.Count(file => file.Ready is { IsOpen: true }) is > 0 and var openNow ? Count("{0} is open.", "{0} are open.", openNow) : "", others == 0 ? "" : Count("{0} more file is no key that we can read.", "{0} more files are no keys that we can read.", others) }.Where(part => part.Length > 0));
         page.FootAction = others == 0 ? null : leftOut;
     }
 }

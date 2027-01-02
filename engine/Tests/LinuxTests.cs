@@ -406,6 +406,124 @@ public sealed class LinuxTests : Samples
         Assert.NotEqual(LinuxSetup.Mark("U", vault.Entries, null, null, own), LinuxSetup.Mark("U", vault.Entries));
     }
 
+    /// <summary>With the real ssh-agent, in the folder that systemd gives a login. Only a box of its own has an empty one.</summary>
+    [Fact]
+    public void A_key_stays_open_as_long_as_the_person_says()
+    {
+        string user = Run("id -u\n").Said.Trim(), run = "/run/user/" + user, socket = run + "/jsy-ssh-manager-keys.sock", open = Path.Combine(Ours, "open");
+        Assert.SkipWhen(Directory.Exists(run), "Here is the session of a person.");
+        try { Directory.CreateDirectory(run); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Assert.Skip("No session can be made here."); }
+        Tool("systemctl", $$"""
+            echo "$*" >> "$HOME/../asked"
+            stop() { [ ! -f "$HOME/../agent" ] || kill "$(cat "$HOME/../agent")" 2> /dev/null; rm -f "$HOME/../agent" {{socket}}; }
+            case "$*" in
+                *"enable --now jsy-ssh-manager-keys.service") [ ! -S {{socket}} ] || exit 0 ;;
+                *"restart jsy-ssh-manager-keys.service") stop ;;
+                *"disable --now jsy-ssh-manager-keys.service") stop; exit 0 ;;
+                *"restart jsy-ssh-manager-open.service") exec sh "$HOME/.ssh/jsy-ssh-manager/open/run" ;;
+                *) exit 0 ;;
+            esac
+            line=$(sed -n 's/^ExecStart=.usr.bin.env //p' "$HOME/.config/systemd/user/jsy-ssh-manager-keys.service" | sed "s|%t|{{run}}|")
+            $line > /dev/null 2>&1 < /dev/null & echo $! > "$HOME/../agent"
+            """);
+        const string Words = "maple 'river' $HOME \"x\" \\ ăß";
+        using PrivateKey work = PrivateKey.NewEd25519(), other = PrivateKey.NewEd25519();
+        using var vault = Create(VaultPath);
+        string id = AddServer(vault, work);
+        Directory.CreateDirectory(Path.Combine(Home, ".ssh"));
+        void Lay(PrivateKey key, string name)
+        {
+            string path = Path.Combine(Home, ".ssh", name);
+            using (var secret = Secret.FromText(Words)) using (var bytes = KeyFile.Write(key, "", secret)) IO.WriteAllBytes(path, bytes.Bytes.ToArray());
+            IO.WriteAllText(path + ".pub", key.Public.Line() + "\n");
+            if (!OperatingSystem.IsWindows()) IO.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        Lay(work, "work");
+        Lay(other, "my other key");
+        IO.WriteAllText(Path.Combine(Home, ".gitconfig"), "[user]\n\tname = Mira\n\temail = mira@example.com\n");
+        KeyThere There(string name) => LinuxKeys.Read(Run(LinuxKeys.Look()).Said).Keys.Single(key => key.Name == name);
+        void Open(string name, string? words, int minutes, bool atStart)
+        {
+            using var typed = words is null ? null : Secret.FromText(words);
+            using var script = LinuxSetup.OpenKey(There(name), typed, minutes, atStart);
+            LinuxKeys.Confirm(Run(System.Text.Encoding.UTF8.GetString(script.Bytes)).Said, name);
+        }
+        void On(LinuxWay way, int minutes = 0) => Assert.Equal((0, "end\n"), Run(LinuxSetup.TurnOn(Look(), "Ubuntu", vault.Entries, work.Public, null, new(way, new Dictionary<string, string> { [id] = "work" }) { Minutes = minutes })));
+        string Agent(string server, string before = "") => Run($"{before}\n/usr/bin/ssh -T -F \"$HOME/.ssh/config\" -G {server} | sed -n 's/^identityagent //p'\n").Said.Trim();
+        bool Keeps() => Directory.GetFiles(open).Any(path => path.EndsWith(".enc", StringComparison.Ordinal) || path.EndsWith(".key", StringComparison.Ordinal));
+        try
+        {
+            On(LinuxWay.EachTime);
+            Assert.Equal(new KeyOpen(false), There("work").Open);
+            Assert.Equal("", Agent("elsewhere.example"));
+            Assert.Equal(Reason.WrongPassphrase, Fails(() => Open("work", "maple", 60, true)));
+            Assert.Equal(Reason.KeyNeedsPassphrase, Fails(() => Open("work", null, 60, false)));
+            Assert.Equal(new KeyOpen(false), There("work").Open);
+            Assert.False(Keeps());
+
+            // For an hour. ssh and Git use it, and the passphrase lies nowhere.
+            Open("work", Words, 60, false);
+            var now = There("work").Open!;
+            Assert.True(now.IsOpen && !now.AtStart);
+            Assert.InRange((now.Until!.Value - DateTimeOffset.UtcNow).TotalMinutes, 58, 60);
+            Assert.Equal(new KeyOpen(false), There("my other key").Open);
+            Assert.Equal(socket, Agent("elsewhere.example"));
+            Git("init", "-q");
+            Git("commit", "-q", "--allow-empty", "-m", "first");
+            Assert.Contains(work.Public.Fingerprint, Git("log", "-1", "--show-signature"));
+            Assert.False(Keeps());
+
+            // An agent of the person goes first for every server that isn't in the vault.
+            string own = File("own.sock");
+            Assert.Equal("", Agent("elsewhere.example", $"ssh-agent -a '{own}' > \"$HOME/../own\"\nexport SSH_AUTH_SOCK='{own}'\nssh-keygen -q -t ed25519 -N '' -f \"$HOME/../free\"\nssh-add -q \"$HOME/../free\" 2> /dev/null").Replace("SSH_AUTH_SOCK", "", StringComparison.Ordinal));
+            Run("eval \"$(cat \"$HOME/../own\")\" > /dev/null\nssh-agent -k > /dev/null\n");
+
+            // From every start. The passphrase lies there and can't be read by looking at it.
+            Open("my other key", Words, 0, true);
+            Assert.True(Keeps());
+            foreach (string path in Directory.GetFiles(open)) Assert.DoesNotContain("maple", IO.ReadAllText(path), StringComparison.Ordinal);
+            Assert.Equal(new KeyOpen(true, null, true), There("my other key").Open);
+            Run("systemctl --user restart jsy-ssh-manager-keys.service\n");
+            Assert.Equal((false, false), (There("my other key").Open!.IsOpen, There("work").Open!.IsOpen));
+            Run("sh \"$HOME/.ssh/jsy-ssh-manager/open/run\"\n");
+            Assert.Equal(new KeyOpen(true, null, true), There("my other key").Open);
+            Assert.False(There("work").Open!.IsOpen);
+
+            // Closed now, and open again at the next start.
+            LinuxKeys.Confirm(Run(LinuxSetup.CloseKeys([There("my other key"), There("work")])).Said, "");
+            Assert.Equal(new KeyOpen(false, null, true), There("my other key").Open);
+
+            // Another way to open the keys leaves it, and another time for what ssh opens brings it back at once.
+            On(LinuxWay.App);
+            Assert.True(IO.Exists(Path.Combine(Units, "jsy-ssh-manager-keys.service")));
+            On(LinuxWay.UntilItStops);
+            On(LinuxWay.UntilItStops, 15);
+            Assert.Equal(new KeyOpen(true, null, true), There("my other key").Open);
+            Run($"SSH_AUTH_SOCK={socket} ssh-add -q \"$HOME/../free\" 2> /dev/null\n");
+            IO.Copy(File("free"), Path.Combine(Home, ".ssh", "free"));
+            Assert.Equal(new KeyOpen(true, UpTo: 15), There("free").Open);
+
+            // The way back needs no passphrase and leaves none.
+            Open("my other key", null, 15, false);
+            Assert.InRange((There("my other key").Open!.Until!.Value - DateTimeOffset.UtcNow).TotalMinutes, 13, 15);
+            Assert.False(Keeps());
+            var old = There("my other key");
+            IO.AppendAllText(old.Path, "\n");
+            Assert.Equal(Reason.FileChanged, Fails(() => { using var script = LinuxSetup.OpenKey(old, null, 0, false); LinuxKeys.Confirm(Run(System.Text.Encoding.UTF8.GetString(script.Bytes)).Said, old.Name); }));
+
+            Assert.Equal((0, "end\n"), Run(LinuxSetup.TurnOff(Look())));
+            Assert.False(Directory.Exists(Ours));
+            Assert.False(Directory.Exists(Units));
+            Assert.False(IO.Exists(socket));
+        }
+        finally
+        {
+            Run("systemctl --user disable --now jsy-ssh-manager-keys.service\n");
+            Directory.Delete(run, true);
+        }
+    }
+
     /// <summary>The app is asked first, and the file is there for the time when the vault is locked.</summary>
     [Fact]
     public void A_key_that_also_lies_in_the_login_comes_after_the_app()

@@ -35,6 +35,21 @@ internal sealed partial class Invented
         [new(Folder: StickFolder)] = new(new(Folder: StickFolder), StickFolder, [File(new(Folder: StickFolder), "router.ppk", "RSA 3072", "Rr5TuEzQw7eRt2YuIo9PaSd4FgHj6KlZx1CvBn8Mm3", "router in the cellar", false)], [])
     };
 
+    /// <summary>A Linux in which keys are open in every way.</summary>
+    public void HasOpenKeys()
+    {
+        FilePlace ubuntu = new("Ubuntu");
+        places[ubuntu] = places[ubuntu] with
+        {
+            Files =
+            [
+                .. places[ubuntu].Files.Select(file => file.Name == "id_ed25519" ? file with { Ready = new(true, null, true) } : file),
+                File(ubuntu, "nas", "Ed25519", "Nn7BnTuQw7eRt2YuIo9PaSd4FgHj6KlZx1CvBn8Mm3", "mira@ubuntu", true) with { Ready = new(true, At(0, 14, 30)) },
+                File(ubuntu, "work", "Ed25519", "Ww9BnTuQw7eRt2YuIo9PaSd4FgHj6KlZx1CvBn8Mm3", "mira@client.example", true) with { Ready = new(false) }
+            ]
+        };
+    }
+
     /// <summary>The next key that is written anywhere outside the vault meets a drive that protects nothing.</summary>
     public bool HasNoRights { get; set; }
     /// <summary>What the next answer about a file says beside the list.</summary>
@@ -139,6 +154,23 @@ internal sealed partial class Invented
         MayRefuse();
         var key = Now.IsOpen ? Now.Keys.FirstOrDefault(one => one.Fingerprint == file.Fingerprint) : null;
         return new(!Now.IsOpen ? null : key?.Name ?? "", key?.IsInBackup == true, key?.Opens ?? [], file.Name.StartsWith("id_", StringComparison.Ordinal) ? [] : ["client-web", "client-old"], file.Name == "work_key" ? ["core.sshCommand"] : [], file.Name.StartsWith("id_", StringComparison.Ordinal), []);
+    }
+
+    public async Task<FilesNow?> OpenThere(FileNow file, Secret? passphrase, int minutes, bool atStart)
+    {
+        await Work();
+        MayRefuse();
+        if (passphrase is null ? file.Ready is not { AtStart: true } : Text(passphrase) != Passphrase) return null;
+        Done.Add($"open {file.Name} {(atStart ? "always" : $"{minutes}")}");
+        return Put(file.Place, files => files.Select(one => one.Path == file.Path ? one with { Ready = new(true, minutes > 0 ? DateTime.Now.AddMinutes(minutes) : null, atStart) } : one));
+    }
+
+    public async Task<FilesNow> CloseThere(IReadOnlyList<FileNow> files)
+    {
+        await Work();
+        MayRefuse();
+        Done.Add("close " + string.Join(" ", files.Select(file => file.Name)));
+        return Put(files[0].Place, all => all.Select(one => files.Any(file => file.Path == one.Path) ? one with { Ready = one.Ready! with { IsOpen = false, Until = null } } : one));
     }
 
     public async Task<FilesNow> Delete(FileNow file)
