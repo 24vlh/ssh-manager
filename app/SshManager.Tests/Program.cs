@@ -352,6 +352,9 @@ internal static class Program
         Add("AddMenu", screen => { screen.Press(T("Add")); screen.Wait(300); });
         Add("ServerMenu", screen => { screen.Press(T("More for {0}", "web-1")); screen.Wait(300); });
         Add("GitAdd", screen => Of(screen).Open(GitPanels.NewSite(Of(screen), null)));
+        Add("SiteKeyForMe", screen => { Show(screen, Invented.Usual); Reached.Behind(Of(screen).Desk).IsRegistered = true; Of(screen).Open(GitPanels.NewSite(Of(screen), Reached.Behind(Of(screen).Desk).Sites[0])); });
+        Add("SiteSignIn", screen => Of(screen).Open(GitPanels.SignIn(Of(screen), "GitHub", null, null, Reached.Behind(Of(screen).Desk).Sites[0])));
+        Add("SiteKeyThere", screen => Of(screen).Open(GitPanels.KeyThere(Of(screen), "GitHub", "mira-north", true)));
         Add("GitNew", screen => Of(screen).Open(GitPanels.NewSite(Of(screen), Codeberg(screen))));
 
         // Keys
@@ -1105,6 +1108,50 @@ internal static class Program
             window.Invoke("Look again");
             window.Until(() => Panel(window) is null, "The panel did not close.");
             Check(desk.Now.Places.Any(known => known.Name == "Codeberg"), "The site is not in the list.");
+        }),
+        ("A person signs in to GitHub, and the key is put there", () =>
+        {
+            using var window = new TestWindow(make(Invented.Usual, default));
+            var main = (MainWindow)window.Window;
+            var desk = Reached.Behind(main.Desk);
+            const string way = "Let SSH Manager do it…";
+            bool Offers() => Parts<LineButton>(window.Window).Any(line => line.IsVisible && line.Title == way);
+            main.Open(GitPanels.NewSite(main, desk.Sites[0]));
+            window.Render();
+            Check(!Offers(), "It is offered without the registration.");
+            desk.IsRegistered = true;
+            main.Open(GitPanels.NewSite(main, desk.Sites[^1]));
+            window.Render();
+            Check(!Offers(), "It is offered for another site.");
+            main.Open(GitPanels.NewSite(main, desk.Sites[0]));
+            window.Until(Offers, "It isn't offered for GitHub.");
+            window.Click(Parts<LineButton>(window.Window).First(line => line.IsVisible && line.Title == way));
+            window.Until(() => desk.SignedInFor == "login sign", "No code was asked for.");
+
+            // Another permission needs another code, and the sign-in before it ends.
+            window.Toggle("For signed commits");
+            window.Until(() => desk.SignedInFor == "login " && desk.SignIns == 1, "The code still asks for both.");
+            int before = desk.PagesOpened;
+            window.Invoke("Copy the code and open GitHub");
+            Equal("7F3K-92QD", System.Windows.Clipboard.GetText(), "The code isn't copied");
+            Equal(before + 1, desk.PagesOpened, "GitHub didn't open");
+            desk.AtGitHub.SetException(new DeskProblem("The code has ended. Get a new one."));
+            window.Until(() => Parts<Notice>(window.Window).Any(notice => notice.IsVisible && notice.Title == "The key isn't at GitHub yet"), "Nobody said that the code has ended.");
+            Equal(0, desk.SignIns, "The sign-in stays open");
+            desk.AtGitHub = new();
+            window.Invoke("Get a new code");
+            window.Until(() => desk.SignIns == 1, "No new code came.");
+            desk.AtGitHub.SetResult("mira-north");
+            window.Until(() => Panel(window)?.Title == "GitHub has your key now", "Nobody said that the key is there.");
+            Equal(0, desk.SignIns, "The sign-in is kept");
+            Check(desk.Now.Places.Any(place => place.Name == "GitHub" && place.Who == "mira-north"), "GitHub isn't in the list.");
+
+            // Whoever leaves ends the sign-in.
+            desk.AtGitHub = new();
+            main.Open(GitPanels.SignIn(main, "Home", null, null, desk.Sites[0]));
+            window.Until(() => desk.SignIns == 1, "No sign-in began.");
+            window.Invoke("Cancel");
+            window.Until(() => desk.SignIns == 0, "The sign-in goes on without its panel.");
         }),
         ("A refusal is seen also where no button waits for it", () =>
         {

@@ -11,6 +11,7 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" Version="[4.0.4]" />
     <Using Include="Xunit" />
+    <Compile Include="../../engine/Tests/SmallGitHub.cs" Link="SmallGitHub.cs" />
     <EmbeddedResource Include="../../engine/Tests/Version4/*" LogicalName="%(Filename)%(Extension)" />
     <ProjectReference Include="../Desk/SshManager.Desk.csproj" />
   </ItemGroup>

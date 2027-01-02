@@ -158,6 +158,8 @@ internal sealed class TestComputer : IComputer
     public (string Name, DriveKind Kind) AppDrive { get; set; } = ("C:", DriveKind.Fixed);
     public ConcurrentQueue<string> Browsed { get; } = [];
     public void Browse(string address) => Browsed.Enqueue(address);
+    public string GitHubNumber { get; set; } = GitHubSignIn.Registered;
+    public HttpMessageHandler? Web { get; set; }
     public ConcurrentQueue<string[]> Terminals { get; } = [];
     public void Terminal(IReadOnlyList<string> words) => Terminals.Enqueue([.. words]);
 

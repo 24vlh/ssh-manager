@@ -261,6 +261,31 @@ internal sealed partial class Invented : IDesk
     public int PagesOpened { get; private set; }
     public void OpenKeysPage(GitSite site) => PagesOpened++;
 
+    /// <summary>SSH Manager is registered at GitHub. It isn't yet, so the usual pictures don't show this way.</summary>
+    public bool IsRegistered { get; set; }
+    public bool CanSignInTo(GitSite site) => IsRegistered && site.Name == "GitHub";
+    public void OpenSignIn() => PagesOpened++;
+    public void OpenKeysAtGitHub() => PagesOpened++;
+    public IGitHubWay SignInToGitHub() => new InventedGitHub(this);
+    /// <summary>How many sign-ins are open, what was asked for last, and the answer that the person gives at GitHub.</summary>
+    public int SignIns { get; private set; }
+    public string SignedInFor { get; private set; } = "";
+    public TaskCompletionSource<string> AtGitHub { get; set; } = new();
+
+    private sealed class InventedGitHub : IGitHubWay
+    {
+        private readonly Invented desk;
+        public InventedGitHub(Invented desk) => (this.desk, desk.SignIns) = (desk, desk.SignIns + 1);
+        public void Dispose() => desk.SignIns--;
+        public async Task<string> Ask(bool login, bool sign, CancellationToken stop)
+        {
+            await desk.Work(stop);
+            desk.SignedInFor = (login ? "login " : "") + (sign ? "sign" : "");
+            return "7F3K-92QD";
+        }
+        public Task<string> Put(string key, bool login, bool sign, CancellationToken stop) => desk.AtGitHub.Task.WaitAsync(stop);
+    }
+
     /// <summary>How the next trial of a signature ends. Null when Git signs.</summary>
     public string? Unsigned { get; set; }
     /// <summary>The vault is open already, and the desk still looks at the rest of this PC until this is over.</summary>

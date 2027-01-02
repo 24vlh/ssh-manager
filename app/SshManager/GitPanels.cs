@@ -91,6 +91,100 @@ internal static class GitPanels
         return panel;
     }
 
+    /// <summary>Sign in to GitHub in the browser, and the key is put there. The app never sees the password.</summary>
+    /// <param name="known">What goes on when GitHub knows the key. Null shows what was done.</param>
+    internal static SidePanel SignIn(MainWindow window, string key, SidePanel? from, Action<string>? known, GitSite site)
+    {
+        var desk = window.Desk;
+        bool forLogin = true, forSign = true;
+        Action again = () => { };
+        CheckBox login = Choice.Tick(T("For pull and push"), "", () => forLogin, value => { forLogin = value; again(); });
+        CheckBox sign = Choice.Tick(T("For signed commits"), T("Then GitHub shows your commits as verified."), () => forSign, value => { forSign = value; again(); });
+        var steps = new ContentControl { Focusable = false };
+        var said = new Notice { Visibility = Visibility.Collapsed };
+        var panel = new SidePanel
+        {
+            Title = T("Put the key into your GitHub account"), Detail = T("Key {0}", key), HelpSubject = "git", Previous = from,
+            Body = new Stack(login, sign, steps, said, Words.Small(T("You sign in on the page of GitHub. SSH Manager never sees your password.")))
+        };
+        // One sign-in at a time. Another tick needs another permission, so it gets another code.
+        CancellationTokenSource? stop = null;
+        void End() { stop?.Cancel(); stop = null; }
+
+        async Task Begin()
+        {
+            End();
+            Steps("");
+            if (!forLogin && !forSign)
+            {
+                (said.IsRunning, said.Outcome, said.Title, said.Message, said.Visibility) = (false, Outcome.Warning, "", T("Choose at least one of the two."), Visibility.Visible);
+                return;
+            }
+            using var own = stop = new();
+            using var way = desk.SignInToGitHub();
+            (said.IsRunning, said.Outcome, said.Title, said.Message, said.Visibility) = (true, Outcome.Information, "", T("Getting a code from GitHub"), Visibility.Visible);
+            try
+            {
+                string code = await way.Ask(forLogin, forSign, own.Token);
+                if (stop != own) return;
+                Steps(code);
+                (said.IsRunning, said.Message) = (true, T("Waiting for your permission at GitHub"));
+                string account = await way.Put(key, forLogin, forSign, own.Token);
+                if (stop != own) return;
+                stop = null;
+                if (forLogin && known is not null) known(account);
+                else
+                {
+                    if (forLogin) desk.Use(site, key, account);
+                    window.Open(KeyThere(window, key, forLogin ? account : null, forSign));
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (DeskProblem problem) when (stop == own)
+            {
+                stop = null;
+                Steps("");
+                (said.IsRunning, said.Outcome, said.Title, said.Message) = (false, Outcome.Failure, T("The key isn't at GitHub yet"), problem.Message);
+                panel.SetCommands(new Command(T("Cancel"), window.ClosePanel), new Command(T("Get a new code"), () => _ = Begin()));
+                login.IsEnabled = sign.IsEnabled = true;
+            }
+            catch (DeskProblem) { }
+        }
+
+        void Steps(string code)
+        {
+            steps.Content = new Instructions().Add(T("Copy this code and open GitHub"), code.Length > 0 ? "" : T("The code comes from GitHub."), copy: code, what: T("Code")).Add(T("Sign in there and type the code"))
+                .Add(T("Allow SSH Manager to add keys"), T("It gets no right to your code.")).Add(T("Come back here"), T("The key is put there, and we forget the sign-in right after it."));
+            panel.SetCommands(new Command(T("Cancel"), window.ClosePanel), new Command(T("Copy the code and open GitHub"), () =>
+            {
+                // From here on the code is on its way, and another one would only confuse.
+                login.IsEnabled = sign.IsEnabled = false;
+                Clipboard.SetText(code);
+                desk.OpenSignIn();
+            }) { IsHidden = code.Length == 0 });
+        }
+
+        panel.Closed += (_, _) => End();
+        again = () => _ = Begin();
+        again();
+        return panel;
+    }
+
+    /// <summary>What was done, and that the sign-in is gone.</summary>
+    /// <param name="account">Null when the key is not for pull and push.</param>
+    internal static SidePanel KeyThere(MainWindow window, string key, string? account, bool signs)
+    {
+        var desk = window.Desk;
+        var parts = new Stack();
+        if (account is not null) parts.Children.Add(new PanelLine("check", T("For pull and push"), T("GitHub knows you as {0}", account)));
+        if (signs) parts.Children.Add(new PanelLine("check", T("For signed commits"), desk.Now.Keys.Any(own => own.Name == key && own.Signs) ? T("Your signed commits show as verified.") : T("What Git signs with this key shows as verified. Now it signs nothing with it.")));
+        parts.Children.Add(new PanelLine("check", T("The sign-in is forgotten"), T("SSH Manager can't change anything in your account any more. Next time you sign in again.")));
+        if (account is not null && !desk.Now.Pc.Git) parts.Children.Add(Say.Way("warning", T("Use your keys here…"), T("Git on this PC doesn't ask SSH Manager yet."), () => window.Walk(StartPages.NewPc(window))));
+        var panel = new SidePanel { Title = T("GitHub has your key now"), Detail = T("Key {0}", key), HelpSubject = "git", Body = parts };
+        panel.SetCommands(new Command(T("See your keys on GitHub"), desk.OpenKeysAtGitHub), new Command(T("Close"), window.ClosePanel));
+        return panel;
+    }
+
     /// <summary>Make a site know one of the keys. The person does the part in the browser, and the app looks when they come back.</summary>
     /// <param name="site">Null when the person still has to choose it.</param>
     /// <param name="folder">The account of a single folder whose key the site has to know, with the panel that needs it and what happens then. Null for the usual account.</param>
@@ -108,9 +202,19 @@ internal static class GitPanels
         key.Choose(folder?.Key ?? use?.Key ?? (desk.Now.Usable.FirstOrDefault(own => own.Signs) ?? desk.Now.Usable.FirstOrDefault())?.Name ?? "");
         var said = new Notice { Visibility = Visibility.Collapsed };
         var steps = new ContentControl { Focusable = false };
-        var panel = new SidePanel { HelpSubject = "git", Previous = folder?.From ?? use?.From, Body = new Stack(folder is null ? null! : Words.Body(T("It doesn't know the key {0} yet. Sign in there with the account that you use in {1}.", folder.Value.Key, folder.Value.Folder)), site is null ? new Field(T("_Site"), where) : null!, folder is null ? new Field(T("_Key"), key, T("Only its public half goes there. One key can serve several sites.")) : null!, steps, said) };
+        var other = new LineButton("signIn", T("Let SSH Manager do it…"), T("You sign in to GitHub once, and the key is put there for you"));
+        var panel = new SidePanel { HelpSubject = "git", Previous = folder?.From ?? use?.From, Body = new Stack(folder is null ? null! : Words.Body(T("It doesn't know the key {0} yet. Sign in there with the account that you use in {1}.", folder.Value.Key, folder.Value.Folder)), site is null ? new Field(T("_Site"), where) : null!, folder is null ? new Field(T("_Key"), key, T("Only its public half goes there. One key can serve several sites.")) : null!, steps, other, said) };
         var stop = new CancellationTokenSource();
         bool isThere = false, isLooking = false;
+        other.Click += (_, _) => { if (key.Chosen is { } chosen) window.Open(SignIn(window, chosen.Value, panel, folder is null && use is null ? null : Known, where.Chosen!.Value)); };
+
+        // Whoever asked for this goes on, as after the other way.
+        void Known(string account)
+        {
+            if (folder is { } own) { own.Known(account); return; }
+            desk.Use(where.Chosen!.Value, key.Chosen!.Value, account);
+            use!.Value.Known();
+        }
 
         async Task Look()
         {
@@ -143,6 +247,7 @@ internal static class GitPanels
         {
             string name = where.Chosen!.Value.Name;
             panel.Title = T("Let {0} know your key", name);
+            other.Visibility = desk.CanSignInTo(where.Chosen!.Value) ? Visibility.Visible : Visibility.Collapsed;
             steps.Content = new Instructions().Add(T("Copy the key and open {0}", name)).Add(T("Paste it there and save")).Add(T("Come back here"), folder is null && site is not null ? T("We look by ourselves whether {0} knows it. Then you start your Git command again.", name) : T("We look by ourselves whether {0} knows it.", name));
             var open = new Command(T("Copy the key and open {0}", name), () =>
             {

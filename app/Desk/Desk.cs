@@ -226,6 +226,15 @@ public sealed record BackupFile(string Path, DateTime At, bool ByItself);
 public sealed record Conflict(string Id, string Name, DateTime Here, string OtherPc, DateTime There, ImmutableArray<(string What, string Here, string There)> Lines);
 
 /// <param name="Name">The name of the vault. A backup has the one of its vault, without the date.</param>
+/// <summary>The way into an account at GitHub.</summary>
+public interface IGitHubWay : IDisposable
+{
+    /// <summary>A new code for the page of GitHub. The one before doesn't count any more.</summary>
+    Task<string> Ask(bool login, bool sign, CancellationToken stop);
+    /// <summary>Wait until the person allowed it, put the key there and forget the sign-in. The answer is the name of the account.</summary>
+    Task<string> Put(string key, bool login, bool sign, CancellationToken stop);
+}
+
 /// <summary>What a vault of version 4 brings into a new one.</summary>
 /// <param name="AsksPassphrases">Some keys have a passphrase. The old vault never kept one.</param>
 /// <param name="Fingerprints">So many servers had only a fingerprint, so they are compared once more.</param>
@@ -466,6 +475,13 @@ public interface IDesk : IKeyFiles
     ImmutableArray<GitSite> Sites { get; }
     /// <summary>Open the page of the site where a person adds a key.</summary>
     void OpenKeysPage(GitSite site);
+    /// <summary>SSH Manager can put a key into the account there, when the person signs in.</summary>
+    bool CanSignInTo(GitSite site);
+    /// <summary>The page of GitHub where the person types the code.</summary>
+    void OpenSignIn();
+    void OpenKeysAtGitHub();
+    /// <summary>One sign-in for one key. It is forgotten when this is disposed.</summary>
+    IGitHubWay SignInToGitHub();
     /// <summary>
     /// Log in there with this key. The answer is the name of the account, or null while the site doesn't know the key. Nothing is kept. Some sites, such as Bitbucket, know the key and
     /// name nobody. Then it is empty.

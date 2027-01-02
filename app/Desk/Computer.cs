@@ -57,6 +57,10 @@ public interface IComputer
     (string Name, DriveKind Kind) AppDrive { get; }
     /// <summary>Open a page in the browser of the person.</summary>
     void Browse(string address);
+    /// <summary>The number of SSH Manager at GitHub, or nothing while it isn't registered there.</summary>
+    string GitHubNumber => GitHubSignIn.Registered;
+    /// <summary>What a test answers in place of GitHub. Null for the real way.</summary>
+    HttpMessageHandler? Web => null;
     /// <summary>Open a terminal in which ssh runs with these words.</summary>
     void Terminal(IReadOnlyList<string> words);
 
