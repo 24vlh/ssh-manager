@@ -52,7 +52,7 @@ internal static class StartPages
         {
             using var typed = password.Taken();
             await window.Desk.Create(place.Value, typed);
-            if (await window.Desk.MakeCode(typed) is { } code) window.Walk(FirstCode(window, code, () => Next(window)));
+            if (await window.Desk.MakeCode(typed) is { } code) window.Walk(FirstCode(window, code, () => Next(window)), () => CodeOnPaper.Drop(window, code));
             else await Next(window);
         });
         return new TaskPage(new Stack(
@@ -65,7 +65,7 @@ internal static class StartPages
     private static async Task Next(MainWindow window)
     {
             var found = await window.Desk.Look(null);
-            if (found.Any(thing => thing.State is FoundState.New or FoundState.NeedsPassphrase)) window.Walk(Found(window, found));
+            if (found.Any(thing => thing.State is FoundState.New or FoundState.NeedsPassphrase)) window.Walk(Found(window, found), window.Desk.DropFound);
             else Empty(window);
     }
 
@@ -148,7 +148,7 @@ internal static class StartPages
         var open = form.Submit(T("Open with the new password"), async () =>
         {
             using Secret paper = code.Take().ForEngine(), typed = password.Taken();
-            if (await window.Desk.OpenWithCode(paper, typed) is { } next) window.Walk(Code(window, next));
+            if (await window.Desk.OpenWithCode(paper, typed) is { } next) window.Walk(Code(window, next), () => CodeOnPaper.Drop(window, next));
             else code.Wrong(T("This paper doesn't open the vault. You need the one with number {0}.", printed.Number));
         });
         return new TaskPage(new Stack(

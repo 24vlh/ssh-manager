@@ -1636,5 +1636,11 @@
  "Your backup, a new vault or key files": "Copia ta de siguranță, un seif nou sau fișiere cu chei",
  "SSH Manager waits for its drive": "SSH Manager își așteaptă unitatea",
  "Stop waiting": "Nu mai aștepta acum",
- "Don't wait at the sign-in any more": "Nu mai aștepta la conectare"
+ "Don't wait at the sign-in any more": "Nu mai aștepta la conectare",
+ "{0}, to the start": "{0}, la început",
+ "To the start": "La început",
+ "Leave this form?": "Părăsești acest formular?",
+ "Go on typing": "Continuă să scrii",
+ "Leave the form": "Părăsește formularul",
+ "What you typed in “{0}” isn't saved.": "Ce ai scris în „{0}” nu este salvat."
 }

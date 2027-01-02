@@ -33,6 +33,9 @@ public sealed class MainWindow : AppShell
     private readonly Command shut;
     private readonly AppPage serversPage, keysPage, filesPage, vaultPage;
     private UIElement? walked;
+    private Action? leaves;
+    private readonly TypedWords typed;
+    private bool asksToLeave;
     private string front = "";
     // The person looks at key files while no vault is open. The other pages have no place then.
     private bool isAside;
@@ -70,6 +73,8 @@ public sealed class MainWindow : AppShell
             new(T("Help"), () => ShowHelp(), "help", "F1")
         ];
         Header.SetCommands(general);
+        typed = new(this);
+        HomeSign.Put(Header, () => { _ = new Command(T("To the start"), Home).Run(); });
         foreach (var command in general) Commands.Add(command);
         // Without an open vault, and on the page for them, dropped files are shown. Everywhere else they go into the vault.
         bool IsForLook() => !Desk.Now.IsOpen || Page == filesPage;
@@ -146,11 +151,56 @@ public sealed class MainWindow : AppShell
     internal bool AsksForPc { get; set; }
 
     /// <summary>A step of the start that the person walked to. Null goes back to what the vault says.</summary>
-    internal void Walk(UIElement? page)
+    /// <param name="aside">What else goes when the person leaves this page by the name of the app, for example a code that nobody has written down.</param>
+    internal void Walk(UIElement? page, Action? aside = null)
     {
-        walked = page;
+        (walked, leaves) = (page, aside);
         front = "";
         Fill();
+    }
+
+    /// <summary>To the servers while a vault is open, otherwise to the start. Nothing that somebody typed goes without a question.</summary>
+    private async Task Home()
+    {
+        if (asksToLeave) return;
+        if (walked is { } page)
+        {
+            var aside = leaves;
+            if (!typed.In(page)) Leave();
+            else
+            {
+                // A panel has no place here. The form waits behind this page with everything in it.
+                asksToLeave = true;
+                Walk(new TaskPage(new Stack(new PageTitle(T("Leave this form?"), NotSaved(HomeSign.Parts<PageTitle>(page).FirstOrDefault()?.Title ?? "")),
+                    new Cluster(new Command(T("Go on typing"), () => { asksToLeave = false; Walk(page, aside); }).Button(Look.Main), new Command(T("Leave the form"), () => { asksToLeave = false; Leave(); }).Button(Look.Danger)))));
+            }
+            void Leave()
+            {
+                Walk(null);
+                if (Desk.Now.IsOpen) ShowServers();
+                aside?.Invoke();
+            }
+            return;
+        }
+        if (Front is not null) return;
+        // The pages keep their panels, as they do when somebody chooses another tab.
+        if (Desk.Now.IsOpen && Page != serversPage)
+        {
+            ShowServers();
+            return;
+        }
+        for (var panel = Panel; panel is not null; panel = panel.Previous)
+            if (typed.In(panel))
+            {
+                asksToLeave = true;
+                try { if (!await Ask(new ConfirmPanel(T("Leave this form?"), T("Leave the form"), NotSaved(panel.Title)) { CancelText = T("Go on typing") })) return; }
+                finally { asksToLeave = false; }
+                break;
+            }
+        if (Desk.Now.IsOpen) ClosePanelsHere();
+        else LeaveFiles();
+
+        static string NotSaved(string form) => T("What you typed in “{0}” isn't saved.", form);
     }
 
     /// <summary>Choose a vault file. It is opened with its password afterwards.</summary>
@@ -202,7 +252,7 @@ public sealed class MainWindow : AppShell
         {
             ClosePanels();
             // A page that spoke of the open vault goes with it. After a move or with another vault the person goes on where they are.
-            if (!now.IsOpen) walked = null;
+            if (!now.IsOpen) (walked, asksToLeave) = (null, false);
         }
         opened = path;
         shut.IsHidden = !now.IsOpen;

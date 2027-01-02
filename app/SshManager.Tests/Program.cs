@@ -232,6 +232,29 @@ internal static class Program
 
         // Start
         Add("Welcome", screen => Show(screen, Desk.Empty));
+        Add("HomeSign", screen =>
+        {
+            Show(screen, Invented.NoVault);
+            screen.Press(T("Look at key files on this PC"));
+            screen.Wait(300);
+            Keyboard.Focus(Parts<HomeSign>(Of(screen).Header).Single());
+            screen.Wait(200);
+        });
+        Add("HomeLeave", screen =>
+        {
+            Show(screen, Invented.Usual);
+            Of(screen).Open(ServerPanels.New(Of(screen)));
+            screen.Wait(300);
+            TypeHere(Of(screen).Panel!, "web-2");
+            Home(screen);
+        });
+        Add("HomeLeaveStart", screen =>
+        {
+            Walk(screen, Desk.Empty, StartPages.New);
+            screen.Wait(300);
+            Type(Parts<SecretField>(screen.Window).First(field => field.IsVisible), "blue kettle on the roof");
+            Home(screen);
+        });
         Add("NewVault", screen => Walk(screen, Desk.Empty, StartPages.New));
         Add("FirstCode", screen => Walk(screen, Invented.Fresh, window => StartPages.FirstCode(window, Invented.CodeNumber(1), () => Task.CompletedTask)));
         Add("FoundHere", screen => Walk(screen, Invented.Fresh, window => StartPages.Found(window, Invented.OnThisPc)));
@@ -1144,6 +1167,63 @@ internal static class Program
             main.ShowKeys();
             Check(Panel(window) is null, "The passphrase still stands on the page Keys.");
         }),
+        ("The name of the app leads to the start, and a form with entries asks first", () =>
+        {
+            using var window = new TestWindow(make(Invented.Usual, default));
+            var main = (MainWindow)window.Window;
+            main.ShowKeys();
+            window.Render();
+            PressHome(main);
+            window.Until(() => main.Page?.Name == "Servers and Git", "The name doesn't lead to the servers.");
+            // Nothing was typed, so the panel only goes. What the app wrote into a field itself is no entry.
+            main.Open(ServerPanels.New(main));
+            window.Render();
+            PressHome(main);
+            window.Until(() => Panel(window) is null, "A form without an entry stays or asks.");
+            var form = ServerPanels.New(main);
+            main.Open(form);
+            window.Render();
+            TypeHere(form, "web-2");
+            PressHome(main);
+            window.Until(() => Panel(window) is ConfirmPanel { Title: "Leave this form?" }, "Nothing asks before the entry is lost.");
+            PressHome(main);
+            window.Render();
+            Check(Panel(window)?.Previous == form, "The second press asks once more.");
+            window.Invoke("Go on typing");
+            window.Until(() => Panel(window) == form, "The form didn't come back.");
+            PressHome(main);
+            window.Until(() => Panel(window) is ConfirmPanel, "The second time nothing asks.");
+            window.Invoke("Leave the form");
+            window.Until(() => Panel(window) is null, "The form stays after the answer.");
+        }),
+        ("The name leads to the start without a vault too, and a typed password waits behind the question", () =>
+        {
+            using var window = new TestWindow(make(Desk.Empty, default));
+            var main = (MainWindow)window.Window;
+            UIElement start = main.Front!;
+            main.ShowFiles();
+            window.Render();
+            Check(main.Front is null, "The key files don't show.");
+            PressHome(main);
+            window.Until(() => main.Front is not null, "The name doesn't lead from the key files to the start.");
+            var form = StartPages.New(main);
+            main.Walk(form);
+            window.Render();
+            PressHome(main);
+            window.Until(() => main.Front is not null && main.Front != form, "A form without an entry stays.");
+            main.Walk(form = StartPages.New(main));
+            window.Render();
+            Write(window, "blue kettle on the roof");
+            PressHome(main);
+            window.Until(() => Parts<PageTitle>(main.Front!).Any(title => title.Title == "Leave this form?"), "A typed password goes without a question.");
+            window.Invoke("Go on typing");
+            window.Until(() => main.Front == form, "The form didn't come back.");
+            Check(Parts<System.Windows.Controls.PasswordBox>(form).First().Password.Length > 0, "The password has to be typed again.");
+            PressHome(main);
+            window.Until(() => main.Front != form, "The second time nothing asks.");
+            window.Invoke("Leave the form");
+            window.Until(() => Parts<PageTitle>(main.Front!).All(title => title.Title != "Leave this form?"), "The question stays.");
+        }),
         ("What was found goes with its panel", () =>
         {
             using var window = new TestWindow(make(Invented.Usual, default));
@@ -1171,5 +1251,19 @@ internal static class Program
     private static SidePanel? Panel(TestWindow window) => ((MainWindow)window.Window).Panel;
     private static System.Windows.Controls.Button Button(TestWindow window, string words) => Parts<System.Windows.Controls.Button>(window.Window).First(button => button.IsVisible && button.Content as string == words);
     private static void Type(SecretField field, string words) => Parts<System.Windows.Controls.PasswordBox>(field).First().Password = words;
+    /// <summary>As a person does it: first the field gets the keyboard, and then the words change.</summary>
+    private static void TypeHere(DependencyObject place, string words)
+    {
+        var box = Parts<System.Windows.Controls.TextBox>(place).First(one => one.IsVisible && !one.IsReadOnly);
+        Keyboard.Focus(box);
+        box.Text = words;
+    }
+    private static void Home(Screen screen)
+    {
+        screen.Wait(200);
+        PressHome(Of(screen));
+        screen.Wait(400);
+    }
+    private static void PressHome(MainWindow main) => Parts<HomeSign>(main.Header).Single().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
     private static void Write(TestWindow window, string words) => Type(Parts<SecretField>(window.Window).First(field => field.IsVisible), words);
 }

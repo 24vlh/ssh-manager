@@ -15,6 +15,7 @@ SSH Manager ține jumătățile secrete într-un seif, un singur fișier criptat
 - Deschide seiful o dată. După aceea `ssh`, Git și Linux primesc singure cheile.
 - Apasă `Ctrl+Shift+L` ca să îl blochezi. Se blochează și împreună cu Windows, și după 30 de minute fără tine.
 - Închide fereastra oricând vrei. SSH Manager rămâne lângă ceas, iar **Ieși** din meniul lui de acolo îl oprește.
+- Apasă semnul sau numele din stânga sus ca să revii la început de pe orice pagină. Un formular cu date completate întreabă mai întâi.
 
 ## Fără seif
 

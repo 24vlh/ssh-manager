@@ -15,6 +15,7 @@ SSH Manager keeps the secret halves in a vault, one encrypted file. While the va
 - Open the vault once. After that `ssh`, Git and Linux get the keys by themselves.
 - Press `Ctrl+Shift+L` to lock it. It also locks together with Windows, and after 30 minutes without you.
 - Close the window whenever you like. SSH Manager stays beside the clock, and **Quit** in its menu there ends it.
+- Press the sign or the name at the top left to come back to the start from every page. A form with entries asks first.
 
 ## Without a vault
 
