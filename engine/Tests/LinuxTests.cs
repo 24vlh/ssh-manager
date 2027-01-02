@@ -205,6 +205,49 @@ public sealed class LinuxTests : Samples
         Assert.Equal(Reason.NameNotAllowed, Fails(() => LinuxSetup.TurnOn(facts with { Home = "/home/a" + "\"b" }, "Ubuntu", vault.Entries, key.Public)));
     }
 
+    /// <summary>WSL Manager gives a folder an account with its own key. That counts there, whichever app wrote last, and everywhere else the key of the vault signs.</summary>
+    [Fact]
+    public void A_folder_of_WSL_Manager_keeps_its_own_key()
+    {
+        using PrivateKey key = PrivateKey.NewEd25519();
+        using var vault = Create(VaultPath);
+        string global = Path.Combine(Home, ".gitconfig"), theirs = Path.Combine(Home, ".ssh", "jsy-linux"), own = "[user]\n\tname = Mira\n";
+        void Folder(string name)
+        {
+            string folder = File(name);
+            Directory.CreateDirectory(theirs);
+            Directory.CreateDirectory(folder);
+            IO.WriteAllText(Path.Combine(theirs, name), $"[user]\n\tsigningKey = {name}\n[commit]\n\tgpgSign = false\n");
+            GitIn(folder, "init", "-q");
+            Git("config", "--global", $"includeIf.gitdir:{folder}/.path", Path.Combine(theirs, name));
+        }
+        void On() => Assert.Equal((0, "end\n"), Run(LinuxSetup.TurnOn(Look(), "Ubuntu", vault.Entries, key.Public)));
+        void Right(params string[] folders)
+        {
+            foreach (string name in folders) Assert.Equal((name, "false"), (GitIn(File(name), "config", "user.signingKey").Trim(), GitIn(File(name), "config", "commit.gpgSign").Trim()));
+            Assert.Contains(key.Public.Base64, Git("config", "user.signingKey"));
+            Assert.Equal("true", Git("config", "commit.gpgSign").Trim());
+        }
+        IO.WriteAllText(global, own);
+        Git("init", "-q");
+        Folder("a = b");
+        On();
+        Right("a = b");
+        Folder("second");
+        string before = IO.ReadAllText(global);
+        On();
+        Right("a = b", "second");
+        // Everything is in order, so nothing is written.
+        Assert.Equal(before, IO.ReadAllText(global));
+        // The person writes a key of their own below. The choice in the app counts, and the folders stay as they are.
+        IO.AppendAllText(global, "[user]\n\tsigningKey = typed\n");
+        On();
+        Right("a = b", "second");
+        Assert.Equal(0, Run(LinuxSetup.TurnOff(Look())).Code);
+        Assert.Equal("typed", Git("config", "user.signingKey").Trim());
+        Assert.Equal("second", GitIn(File("second"), "config", "user.signingKey").Trim());
+    }
+
     /// <summary>One folder lies in the Linux, one on a drive of Windows. The real Git says who the person is in each.</summary>
     [Fact]
     public void In_a_folder_with_another_account_Git_uses_its_name_and_its_key()

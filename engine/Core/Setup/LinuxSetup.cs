@@ -281,7 +281,7 @@ public static partial class LinuxSetup
         text.Append("chmod 700 \"$dir/sign\"\n");
     }
 
-    /// <summary>One line in the settings of the person leads Git to our file, which has the signature and the folders. It has to be the last one, because the last value counts.</summary>
+    /// <summary>One line in the settings of the person leads Git to our file, which has the signature and the folders. It comes after everything of the person, because the last value counts, and before the folders of WSL Manager.</summary>
     /// <param name="key">What signs, as Git names it, or null.</param>
     private static void LeadGit(StringBuilder text, LinuxFacts facts, string? key, Account[] accounts)
     {
@@ -294,9 +294,27 @@ public static partial class LinuxSetup
         foreach (var account in accounts) git.Append(CultureInfo.InvariantCulture, $"[includeIf {GitSetup.Quoted(account.Condition)}]\n\tpath = {ForGit(account.Id)}\n");
         Put(text, "$dir/git", git.ToString());
         text.Append(CultureInfo.InvariantCulture, $$"""
-            if [ "$(git config --global --get-all {{GitLine}} 2> /dev/null | tail -n 1)" != "$dir/git" ] || [ "$(git config --global --list --name-only | tail -n 1)" != 'includeif.gitdir:/.path' ]; then
+            # A folder that WSL Manager gave an account says more than our choice for everything, so its line comes after ours.
+            of_wsl_manager() { case $1 in includeif.gitdir:*"=$ssh/jsy-linux/"*) ;; *) return 1 ;; esac; }
+            there=no order=right folders=$(git config --global --list 2> /dev/null || true)
+            while IFS= read -r line; do
+                if [ "$line" = "includeif.gitdir:/.path=$dir/git" ]; then [ "$there" = no ] || order=wrong; there=yes
+                elif of_wsl_manager "$line"; then [ "$there" = yes ] || order=wrong
+                elif [ "$there" = yes ]; then order=wrong; fi
+            done << LIST
+            $folders
+            LIST
+            if [ "$there $order" != 'yes right' ]; then
                 git config --global --fixed-value --unset-all {{GitLine}} "$dir/git" 2> /dev/null || true
                 git config --global --add {{GitLine}} "$dir/git"
+                while IFS= read -r line; do
+                    of_wsl_manager "$line" || continue
+                    name=${line%%"=$ssh/jsy-linux/"*}; value=${line#"$name="}
+                    git config --global --fixed-value --unset-all "$name" "$value"
+                    git config --global --add "$name" "$value"
+                done << LIST
+            $folders
+            LIST
             fi
 
             """);
