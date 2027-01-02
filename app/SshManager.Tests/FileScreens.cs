@@ -395,7 +395,7 @@ internal static class FileScreens
                 window.Invoke("Delete the key file");
                 window.Until(() => desk.Done is ["delete work_key"], "The file did not go.");
             }),
-            ("A key that ssh refuses is repaired with one press", () =>
+            ("A key that ssh refuses is repaired once the window has said how", () =>
             {
                 using var window = Start(Invented.Usual);
                 var (main, desk) = Both(window);
@@ -403,7 +403,9 @@ internal static class FileScreens
                 _ = main.Files.Look(Ubuntu);
                 Here(window, "deploy");
                 window.Render();
-                window.Invoke("Repair · deploy");
+                window.Invoke("Make it private… · deploy");
+                Check(desk.Done.Count == 0 && Panel(window)?.Title == "Repair deploy?", "It was repaired before anybody knew how.");
+                window.Invoke("Repair it");
                 window.Until(() => desk.Done is ["repair deploy"], "Nothing was repaired.");
                 Said(window, "deploy is repaired");
                 Check(File(main, "deploy").Trouble.IsEmpty, "The page still shows the fault.");

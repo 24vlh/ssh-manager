@@ -132,7 +132,7 @@ internal sealed partial class Invented : IDesk
         Tunnels =
         [
             new("t1", "Shop database", TunnelKind.ToThere, "web-1", 5433, "db.internal:5432", "Ubuntu", true, At(0, 7, 38)),
-            new("t2", "My site for the client", TunnelKind.FromHere, "web-1", 8080, "localhost:3000", "Ubuntu", false, null),
+            new("t2", "Client site", TunnelKind.FromHere, "web-1", 8080, "localhost:3000", "Ubuntu", false, null),
             new("t3", "Browse from home", TunnelKind.Browse, "home-server", 1080, "", "Ubuntu", true, null) { Trouble = T("{0} didn't answer in time.", "home-server") }
         ]
     };
